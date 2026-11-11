@@ -379,6 +379,7 @@ Specifically, this command can help you populate values in the ramble.yaml for:
   * Workspace includes
   * Workspace modifiers
   * Workspace variables
+  * Workspace success criteria
 
 These can be combined over multiple invocations to express very powerful
 experiment configurations. The options are extensive, and are thus not covered
@@ -437,6 +438,15 @@ workspace scopes using ``ramble workspace manage variables``:
   $ ramble workspace manage variables --add -s workspace -v "n_ranks=[1,2,4]"
   $ ramble workspace manage variables --add -s workspace -v "cfg={foo:bar,baz:blah}"
   $ ramble workspace manage variables --remove -s workspace -v n_nodes
+
+Success criteria can also be managed across scopes within a workspace
+using the ``ramble workspace manage success-criteria`` subcommand:
+
+.. code-block:: console
+
+  $ ramble workspace manage success-criteria --list
+  $ ramble workspace manage success-criteria --add -s workspace -n check_pass -m string --match "PASS"
+  $ ramble workspace manage success-criteria --remove -s workspace -n check_pass
 
 Finally, ``ramble workspace manage includes`` can be used to quickly and easy
 add includes when using a hierarchical workspace.
