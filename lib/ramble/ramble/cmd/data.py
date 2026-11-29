@@ -66,7 +66,7 @@ def setup_parser(subparser):
     )
 
 
-def data(parser, args, unknown_args=None):
+def data(parser, args):
     """Look for a function called data_<name> and call it."""
     action = subcommand_functions[args.data_command]
     action(args)
