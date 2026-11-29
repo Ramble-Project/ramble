@@ -410,13 +410,13 @@ class TagIndex(Mapping):
 
         # Remove the object from the list of objects, if present
         for obj_list in self._tag_dict.values():
-            if obj_name in obj_list:
-                obj_list.remove(obj_name)
+            obj_list[:] = [name for name in obj_list if name != obj.name]
 
         # Add it again under the appropriate tags
         for tag in getattr(obj, "tags", []):
             tag = tag.lower()
-            self._tag_dict[tag].append(obj.name)
+            if obj.name not in self._tag_dict[tag]:
+                self._tag_dict[tag].append(obj.name)
 
 
 class Indexer(metaclass=abc.ABCMeta):
@@ -525,7 +525,7 @@ class RepoIndex:
         """Determine which objects need an update, and update indexes."""
 
         # Filename of the provider index cache (we assume they're all json)
-        cache_filename = f"{name}/{self.namespace}-index.json"
+        cache_filename = f"{name}/{self.namespace}-{self.object_type.name}-index.json"
 
         # Compute which objects needs to be updated in the cache
         misc_cache = ramble.caches.misc_cache
