@@ -304,3 +304,53 @@ def test_repo_get_raises_failed_constructor_error(mutable_mock_apps_repo, monkey
     err_msg = str(exc_info.value)
     assert "Class constructor failed for application 'basic'." in err_msg
     assert "TypeError: simulated constructor failure" in err_msg
+
+
+def test_repo_index_separates_cache_by_object_type(
+    tmpdir, monkeypatch, mutable_apps_repo_path, mutable_mods_repo_path
+):
+    import os
+
+    import ramble.caches
+    from ramble.util.file_cache import FileCache
+
+    cache_dir = str(tmpdir.join("misc_cache"))
+    monkeypatch.setattr(ramble.caches, "misc_cache", FileCache(cache_dir))
+
+    app_repo = mutable_apps_repo_path.get_repo("builtin")
+    mod_repo = mutable_mods_repo_path.get_repo("builtin")
+    monkeypatch.setattr(app_repo, "_repo_index", None)
+    monkeypatch.setattr(mod_repo, "_repo_index", None)
+
+    # Indexing applications first must not shadow modifiers sharing the same repo namespace
+    assert "gromacs" in app_repo.objects_with_tags("molecular-dynamics")
+    assert "darshan" in mod_repo.objects_with_tags("profiler")
+
+    tags_dir = os.path.join(cache_dir, "tags")
+    assert os.path.isfile(os.path.join(tags_dir, "builtin-applications-index.json"))
+    assert os.path.isfile(os.path.join(tags_dir, "builtin-modifiers-index.json"))
+
+
+def test_tag_index_update_object_removes_stale_tags(monkeypatch):
+    class StubObj:
+        def __init__(self, name, tags):
+            self.name = name
+            self.tags = tags
+
+    current_obj = StubObj("my-app", ["Tag-A", "tag-a", "old-tag"])
+    app_paths = ramble.repository.paths[ramble.repository.ObjectTypes.applications]
+    monkeypatch.setattr(app_paths, "get", lambda fullname: current_obj)
+
+    index = ramble.repository.TagIndex(object_type=ramble.repository.ObjectTypes.applications)
+    index.update_object("builtin.my-app")
+    assert index["tag-a"] == ["my-app"]
+    assert index["old-tag"] == ["my-app"]
+
+    # Simulate pre-existing duplicate and removing 'old-tag'
+    index["old-tag"].append("my-app")
+    current_obj.tags = ["tag-a", "new-tag"]
+    index.update_object("builtin.my-app")
+
+    assert index["old-tag"] == []
+    assert index["tag-a"] == ["my-app"]
+    assert index["new-tag"] == ["my-app"]
