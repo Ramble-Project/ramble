@@ -146,7 +146,13 @@ class AnalysisStrategyBase(metaclass=ApplicationMeta):
                     criteria_obj.mark_found()
 
         # If an app has no FOMs defined, don't fail it for that
-        success = (not f_defs and not inmem_defs) or any(
+        has_app_fom_defs = any(
+            fom_def.get("origin_type") == "application"
+            for defs in (f_defs, inmem_defs)
+            for ctx in defs.values()
+            for fom_def in ctx.get("foms", {}).values()
+        )
+        success = (not has_app_fom_defs) or any(
             value.get("origin_type") == "application"
             for fom in fom_values.values()
             for value in fom.values()
