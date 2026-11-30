@@ -13,7 +13,6 @@ import math
 import operator
 import random
 import re
-import string
 import sys
 from contextlib import contextmanager
 from enum import Enum
@@ -229,7 +228,7 @@ supported_scalar_function_pointers: Dict[str, Callable[..., Any]] = {
 }
 
 # Format Spec Regex:
-format_spec_regex = re.compile(r"(?P<kw>[^:]+(?:::[^:]+)*):(?P<format_spec>[^:]+)$")
+format_spec_regex = re.compile(r"^(?P<kw>[^:]+(?:::[^:]+)*):(?P<format_spec>[^:]+)$")
 
 # Functions that need to be supplied with the expander
 supported_scalar_function_with_self_arg_pointers = {
@@ -306,22 +305,12 @@ supported_modules = {
 }
 
 
-formatter = string.Formatter()
-
-
 class ExpansionDelimiter:
     """Class representing the delimiters for ramble expansion strings"""
 
     left = "{"
     right = "}"
     escape = "\\"
-
-
-class VformatDelimiter:
-    """Class representing the delimiters for the string.Formatter class"""
-
-    left = "{"
-    right = "}"
 
 
 # Matches escaped braces (\{, \}) so they are consumed and skipped, or unescaped '{', '}', '\n'.
@@ -441,7 +430,7 @@ class ExpansionNode:
 
                 # Only search for format specs if the keyword is not already a variable
                 if keyword not in expansion_dict and ":" in keyword:
-                    format_match = format_spec_regex.search(keyword)
+                    format_match = format_spec_regex.fullmatch(keyword)
                 required_passthrough = False
 
                 if format_match:
@@ -475,23 +464,16 @@ class ExpansionNode:
                 except SyntaxError:
                     pass
 
-                # If we had a format spec, add it
+                # If we had a format spec, apply it only when the keyword resolved
                 if format_match:
-                    kw_dict = {"value": self.value}
-                    format_str = f"value:{format_spec}"
-                    try:
-                        self.value = formatter.vformat(
-                            VformatDelimiter.left + format_str + VformatDelimiter.right,
-                            [],
-                            kw_dict,
-                        )
-                        required_passthrough = False
-                    except ValueError:
+                    if required_passthrough:
                         self.value = replaced_contents[1:-1]
-                        required_passthrough = True
-                    except KeyError:
-                        self.value += replaced_contents[1:-1]
-                        required_passthrough = True
+                    else:
+                        try:
+                            self.value = format(self.value, format_spec)
+                        except (ValueError, TypeError):
+                            self.value = replaced_contents[1:-1]
+                            required_passthrough = True
 
                 if required_passthrough:
                     self.value = f"{{{self.value}}}"
