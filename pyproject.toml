@@ -4,7 +4,6 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ramble"
-version = "0.7.1"
 description = "A multi-platform experimentation framework written in python."
 readme = "README.md"
 requires-python = ">=3.6"
@@ -13,10 +12,11 @@ license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
 classifiers = [
     "Programming Language :: Python :: 3",
 ]
-dynamic = ["dependencies"]
+dynamic = ["dependencies", "version"]
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
+version = {attr = "lib.ramble.ramble.ramble_version_info"}
 
 [tool.setuptools]
 package-dir = { "" = "." }
