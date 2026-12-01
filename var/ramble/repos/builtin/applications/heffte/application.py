@@ -29,21 +29,51 @@ class Heffte(ExecutableApplication):
     version("2.1.0", "Version 2.1.0 of the heFFTe library")
 
     with when("package_manager_family=spack"):
-        define_compiler("gcc14", pkg_spec="gcc@14.2.0")
+        define_compiler(
+            "gcc14",
+            pkg_spec="gcc@14.2.0",
+            when=["~nvhpc"],
+        )
+
+        define_compiler(
+            "nvhpc",
+            pkg_spec="nvhpc +mpi",
+            compiler_spec="nvhpc",
+            when=["+nvhpc"],
+        )
 
         software_spec(
             "intel-mpi",
             pkg_spec="intel-oneapi-mpi@2021.17.2",
+            when=["~nvhpc"],
+        )
+
+        software_spec(
+            "nvhpc-mpi",
+            pkg_spec="nvhpc +mpi",
+            when=["+nvhpc"],
+        )
+
+        _heffte_pkg_spec = (
+            "heffte@{application::heffte::version} "
+            + "{application::variant::benchmarks} "
+            + "{application::variant::fftw} "
+            + "{application::variant::cuda} "
+            + "{application::variant::mkl}"
         )
 
         software_spec(
             "heffte-{application::heffte::version}",
-            pkg_spec="heffte@{application::heffte::version} "
-            + "{application::variant::benchmarks} "
-            + "{application::variant::fftw} "
-            + "{application::variant::cuda} "
-            + "{application::variant::mkl}",
+            pkg_spec=_heffte_pkg_spec,
             compiler="gcc14",
+            when=["~nvhpc"],
+        )
+
+        software_spec(
+            "heffte-{application::heffte::version}-nvhpc",
+            pkg_spec=_heffte_pkg_spec,
+            compiler="nvhpc",
+            when=["+nvhpc"],
         )
 
         required_package("heffte")
@@ -70,6 +100,19 @@ class Heffte(ExecutableApplication):
     )
 
     variant(
+        "nvhpc",
+        default=False,
+        values=[True, False],
+        description="Use NVIDIA HPC SDK compiler (%nvhpc) and bundled GPU-aware MPI (nvhpc +mpi)",
+    )
+
+    with when("+nvhpc"):
+        conflict(
+            "~cuda",
+            msg="The nvhpc variant requires cuda to be enabled (+cuda)",
+        )
+
+    variant(
         "mkl",
         default=False,
         values=[True, False],
@@ -87,7 +130,8 @@ class Heffte(ExecutableApplication):
         + "-{reorder} "
         + "-{reshape} "
         + "-n{num_runs} "
-        + "-{comm_method}",
+        + "-{comm_method} "
+        + "{mps}",
         use_mpi=True,
     )
 
@@ -102,7 +146,8 @@ class Heffte(ExecutableApplication):
         + "-{reorder} "
         + "-{reshape} "
         + "-n{num_runs} "
-        + "-{comm_method}",
+        + "-{comm_method} "
+        + "{mps}",
         use_mpi=True,
     )
 
@@ -133,7 +178,8 @@ class Heffte(ExecutableApplication):
             + "-{reorder} "
             + "-{reshape} "
             + "-n{num_runs} "
-            + "-{comm_method}",
+            + "-{comm_method} "
+            + "{mps}",
             use_mpi=True,
         )
 
@@ -285,6 +331,36 @@ class Heffte(ExecutableApplication):
         workload_group="all_workloads",
     )
 
+    workload_variable(
+        "mps",
+        default="",
+        values=["-mps", ""],
+        strict=True,
+        description="MPS flag for multi-GPU execution",
+        workload_group="3d_workloads",
+    )
+
+    with when("+cuda"):
+        # Upstream convolution.cpp only supports CPU backends (stock, fftw,
+        # and mkl), so scope the cufft default strictly to 3d_workloads.
+        workload_variable(
+            "fft",
+            default="cufft",
+            values=["cufft", "fftw", "mkl", "onemkl", "rocfft", "stock"],
+            strict=True,
+            description="FFT library backend",
+            workload_group="3d_workloads",
+        )
+
+        workload_variable(
+            "mps",
+            default="-mps",
+            values=["-mps", ""],
+            strict=True,
+            description="MPS flag for multi-GPU execution",
+            workload_group="3d_workloads",
+        )
+
     figure_of_merit(
         "Time per run",
         fom_regex=r"Time per run:\s+(?P<run_time>[0-9]+\.[0-9]+)\s+.*",
@@ -319,7 +395,7 @@ class Heffte(ExecutableApplication):
 
         figure_of_merit(
             "Tolerance",
-            fom_regex=r"Tolerance:\\s+(?P<tolerance>[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)",
+            fom_regex=r"Tolerance:\s+(?P<tolerance>[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)",
             group_name="tolerance",
             units="",
             fom_type=FomType.INFO,
@@ -327,7 +403,7 @@ class Heffte(ExecutableApplication):
 
         figure_of_merit(
             "Maximum error",
-            fom_regex=r"Max error:\\s+(?P<error>[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)",
+            fom_regex=r"Max error:\s+(?P<error>[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)",
             group_name="error",
             units="",
             fom_type=FomType.INFO,
