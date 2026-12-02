@@ -4426,7 +4426,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
 
         if os.path.exists(exp_dir):
             exp_lock = self.experiment_lock
-            with lk.ReadTransaction(exp_lock):
+            with lk.WriteTransaction(exp_lock):
                 with open(status_path, "w+", encoding="utf-8") as f:
                     json_util.dump(status_data, f)
 

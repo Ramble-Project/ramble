@@ -814,3 +814,44 @@ def test_custom_workloads(mutable_mock_apps_repo):
 
     app_inst.experiment_tags = ["tag1", "2"]
     assert app_inst.has_tags(["tag1"])
+
+
+def test_write_status_acquires_write_lock(mutable_mock_apps_repo, tmp_path, monkeypatch):
+    import json
+    import os
+
+    import ramble.expander
+    import ramble.util.lock as lk
+    from ramble.experiment_result import ExperimentStatus
+
+    app_inst = mutable_mock_apps_repo.get("basic")
+    expansion_vars = basic_exp_dict()
+    expansion_vars["experiment_run_dir"] = str(tmp_path)
+    expansion_vars["experiment_status"] = ExperimentStatus.SUCCESS.value
+    app_inst.expander = ramble.expander.Expander(expansion_vars, None)
+
+    orig_write_tx = lk.WriteTransaction
+    orig_read_tx = lk.ReadTransaction
+    write_locks = []
+    read_locks = []
+
+    def track_write_tx(lock, *args, **kwargs):
+        write_locks.append(lock.path)
+        return orig_write_tx(lock, *args, **kwargs)
+
+    def track_read_tx(lock, *args, **kwargs):
+        read_locks.append(lock.path)
+        return orig_read_tx(lock, *args, **kwargs)
+
+    monkeypatch.setattr(lk, "WriteTransaction", track_write_tx)
+    monkeypatch.setattr(lk, "ReadTransaction", track_read_tx)
+
+    app_inst._write_status(None)
+
+    expected_lock = os.path.join(str(tmp_path), ".ramble-experiment")
+    assert write_locks == [expected_lock]
+    assert read_locks == []
+
+    status_path = os.path.join(str(tmp_path), app_inst._status_file_name)
+    with open(status_path, encoding="utf-8") as f:
+        assert json.load(f) == {"experiment_status": ExperimentStatus.SUCCESS.value}
