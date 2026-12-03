@@ -192,6 +192,9 @@ internals:
         {"config": {"pip": {"unknown_subkey": True}}},
         {"config": {"upload": {"push_failed": "not_a_bool"}}},
         {"config": {"upload": {"unknown_subkey": True}}},
+        {"config": {"analyze_formats": ["invalid_format"]}},
+        {"config": {"analyze_formats": []}},
+        {"config": {"analyze_formats": "text"}},
     ],
 )
 def test_config_schema_rejects_invalid_ramble_options(invalid_config):
@@ -218,6 +221,7 @@ def test_config_schema_valid_options_and_types():
             "resolve_variables_in_subprocesses": True,
             "include_phase_dependencies": False,
             "stage_method": "symbolic_link",
+            "analyze_formats": ["text", "json"],
             "pip": {"install": {"flags": ["--no-deps"]}},
             "spack": {"install": {"flags": "--fresh"}},
             "aliases": {"l": "list"},
@@ -228,6 +232,7 @@ def test_config_schema_valid_options_and_types():
     assert isinstance(ramble.config.get_valid_type("config:pip:install:flags"), list)
     assert isinstance(ramble.config.get_valid_type("config:spack:install:flags"), str)
     assert isinstance(ramble.config.get_valid_type("config:repeat_success_strict"), bool)
+    assert isinstance(ramble.config.get_valid_type("config:analyze_formats"), list)
 
 
 def test_config_get_cache_and_invalidation(mutable_config):
@@ -296,3 +301,16 @@ def test_config_set_traversing_non_dict_raises_config_error(mutable_empty_config
 
     with pytest.raises(ramble.config.ConfigError, match="cannot index into"):
         ramble.config.add("config:template_dirs:test1:bar", scope="user")
+
+
+def test_analyze_formats_scope_override(mutable_config):
+    """Ensure higher-precedence scopes override analyze_formats rather than merging lists."""
+    assert ramble.config.get("config:analyze_formats") == ["text"]
+
+    ramble.config.set("config:analyze_formats", ["json"], scope="user")
+    assert ramble.config.get("config:analyze_formats") == ["json"]
+
+    with ramble.config.override("config:analyze_formats", ["text", "yaml"]):
+        assert ramble.config.get("config:analyze_formats") == ["text", "yaml"]
+
+    assert ramble.config.get("config:analyze_formats") == ["json"]

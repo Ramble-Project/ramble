@@ -29,6 +29,8 @@ config:
   include_workspace_comments: true
   resolve_variables_in_subprocesses: false
   stage_method: cp
+  analyze_formats:
+    - text
   spack:
     install:
       flags: --fresh

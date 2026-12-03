@@ -1894,6 +1894,8 @@ cd "{experiment_run_dir}"
         """
 
         if output_formats is None:
+            output_formats = ramble.config.get("config:analyze_formats")
+        if not output_formats:
             output_formats = ["text"]
 
         if not self.results:
