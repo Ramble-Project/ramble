@@ -315,6 +315,9 @@ Several general configuration options can be set within the ``config`` section:
   created workspaces include boilerplate comments in ``ramble.yaml``. Default is
   ``True``.
 * ``shell``: Defines the shell to use for generated scripts. Default is ``bash``.
+* ``analyze_formats``: Defines the default list of output formats written by
+  ``ramble workspace analyze`` when ``-f``/``--formats`` is not specified.
+  Valid options are ``text``, ``json``, and ``yaml``. Default is ``[text]``.
 
 .. _env-vars-config:
 

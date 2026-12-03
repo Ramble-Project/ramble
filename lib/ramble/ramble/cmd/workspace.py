@@ -650,8 +650,8 @@ def workspace_analyze_setup_parser(subparser):
         "--formats",
         dest="output_formats",
         nargs="+",
-        default=["text"],
-        help="list of output formats to write." + "Supported formats are json, yaml, or text",
+        help="list of output formats to write. Supported formats are json, yaml, or text "
+        "(defaults to config:analyze_formats, or text if unset)",
         required=False,
     )
 
@@ -718,13 +718,17 @@ def workspace_analyze(args):
     else:
         fom_origin_types = None
 
+    output_formats = args.output_formats
+    if output_formats is None:
+        output_formats = ramble.config.get("config:analyze_formats")
+
     pipeline_cls = ramble.pipeline.pipeline_class(current_pipeline)
 
     logger.debug("Analyzing workspace")
     pipeline = pipeline_cls(
         ws,
         filters,
-        output_formats=args.output_formats,
+        output_formats=output_formats,
         upload=args.upload,
         print_results=args.print_results,
         summary_only=args.summary_only,
