@@ -408,7 +408,10 @@ class Experiment:
 
         del j["foms"]
         del j["software"]
-        j["data"] = json.dumps(data_copy, default=vars)
+        j["data"] = json.dumps(
+            data_copy,
+            default=lambda obj: obj.to_dict() if hasattr(obj, "to_dict") else vars(obj),
+        )
         return j
 
 
@@ -537,14 +540,17 @@ def format_data(data_in):
             if ResultKeys.SOFTWARE in exp:
                 for software_list in exp[ResultKeys.SOFTWARE].values():
                     for software in software_list:
+                        software_dict = (
+                            software.to_dict() if hasattr(software, "to_dict") else software
+                        )
                         e.software.append(
                             {
-                                "name": software["name"],
-                                "version": software["version"],
-                                "compiler": software["compiler"],
-                                "compiler_version": software["compiler_version"],
-                                "target": software["target"],
-                                "variants": software["variants"],
+                                "name": software_dict["name"],
+                                "version": software_dict["version"],
+                                "compiler": software_dict["compiler"],
+                                "compiler_version": software_dict["compiler_version"],
+                                "target": software_dict["target"],
+                                "variants": software_dict["variants"],
                             }
                         )
             determine_node_type(e, exp[ResultKeys.CONTEXTS])

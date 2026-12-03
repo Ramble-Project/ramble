@@ -15,13 +15,10 @@ class MockPackageInfo:
         self.data = data
 
     def to_dict(self):
-        return self.data
+        return self.data.copy()
 
     def to_version_text(self):
         return f"{self.data.get('name', 'unknown')} @{self.data.get('version', 'unknown')}"
-
-    def __getitem__(self, key):
-        return self.data[key]
 
 
 class MockSpackRunner:
