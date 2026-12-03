@@ -56,34 +56,38 @@ if (! $?RAMBLE_ROOT) then
 endif
 
 # Command aliases point at separate source files
-set _ramble_source_file = $RAMBLE_ROOT/share/ramble/setup-env.csh
-set _ramble_share_dir = $RAMBLE_ROOT/share/ramble
-alias ramble          'set _rmb_args = (\!*); source $_ramble_share_dir/csh/ramble.csh'
-alias _ramble_pathadd 'set _pa_args = (\!*) && source $_ramble_share_dir/csh/pathadd.csh'
+set _ramble_source_file = "$RAMBLE_ROOT/share/ramble/setup-env.csh"
+set _ramble_share_dir = "$RAMBLE_ROOT/share/ramble"
+alias ramble          'set _rmb_args = (\!*); source "$_ramble_share_dir/csh/ramble.csh"'
+alias _ramble_pathadd 'set _pa_args = (\!*) && source "$_ramble_share_dir/csh/pathadd.csh"'
 
 # Identify and lock the python interpreter
+set _rmb_python = ""
 if ($?RAMBLE_PYTHON) then
-    echo "The RAMBLE_PYTHON environment variable is set to $RAMBLE_PYTHON"
-    echo "Will pin the python binary ramble uses to this value".
+    if ("$RAMBLE_PYTHON" != "") then
+        set _rmb_python = "$RAMBLE_PYTHON"
+        echo "The RAMBLE_PYTHON environment variable is set to $RAMBLE_PYTHON"
+        echo "Will pin the python binary ramble uses to this value".
+        if ($?_RAMBLE_PYTHON) then
+            if ("$RAMBLE_PYTHON" != "$_RAMBLE_PYTHON") then
+                echo "WARNING: Ramble was previously pinned to use $_RAMBLE_PYTHON"
+                echo "         If this is not what you want, set the correct python"
+                echo "         in RAMBLE_PYTHON and re-source this file"
+            endif
+        endif
+    endif
 endif
 
-if (! $?RAMBLE_PYTHON) then
-    setenv RAMBLE_PYTHON ""
-endif
-
-if ($?_RAMBLE_PYTHON && "$RAMBLE_PYTHON" != "$_RAMBLE_PYTHON") then
-    echo "WARNING: Ramble was previously pinned to use $_RAMBLE_PYTHON"
-    echo "         If this is not what you want, set the correct python"
-    echo "         in RAMBLE_PYTHON and re-source this file"
-endif
-
-foreach cmd ("$RAMBLE_PYTHON" python3 python)
-    command -v "$cmd" >& /dev/null
-    if ($status == 0) then
-        setenv _RAMBLE_PYTHON `command -v "$cmd"`
-        break
+foreach cmd ("$_rmb_python" python3 python)
+    if ("$cmd" != "") then
+        command -v "$cmd" >& /dev/null
+        if ($status == 0) then
+            setenv _RAMBLE_PYTHON `command -v "$cmd"`
+            break
+        endif
     endif
 end
+unset _rmb_python cmd
 
 # Set variables needed by this script
 _ramble_pathadd PATH "$RAMBLE_ROOT/bin"
