@@ -1989,17 +1989,18 @@ cd "{experiment_run_dir}"
 
             self._create_result_symlinks(out_file, latest_base, file_extension, symlinks_updated)
 
-        # Convert SoftwareInfo classes to dicts
-        for exp in results[namespace.experiment]:
-            for key, pkg_list in exp[software_key].items():
-                exp[software_key][key] = [pkg.to_dict() for pkg in pkg_list]
+        serialized_results = (
+            _serialize_results_software(results)
+            if "json" in output_formats or "yaml" in output_formats
+            else None
+        )
 
         if "json" in output_formats:
             file_extension = ".json"
             out_file = os.path.join(self.results_dir, filename_base + file_extension)
             results_written.append(out_file)
             with open(out_file, "w+", encoding="utf-8") as f:
-                json_util.dump(results, f)
+                json_util.dump(serialized_results, f)
             self._create_result_symlinks(out_file, latest_base, file_extension, symlinks_updated)
 
         if "yaml" in output_formats:
@@ -2020,7 +2021,7 @@ cd "{experiment_run_dir}"
             RambleSafeDumper.add_representer(ramble.experiment_result.ExperimentStatus, call_value)
 
             with open(out_file, "w+", encoding="utf-8") as f:
-                syaml.dump(results, stream=f, Dumper=RambleSafeDumper)
+                syaml.dump(serialized_results, stream=f, Dumper=RambleSafeDumper)
 
             self._create_result_symlinks(out_file, latest_base, file_extension, symlinks_updated)
 
@@ -2985,6 +2986,28 @@ def no_active_workspace():
             os.environ[RAMBLE_WORKSPACE_VAR] = env_var
         if ws:
             activate(ws)
+
+
+def _serialize_results_software(results):
+    """Return a shallow structural copy of results with SoftwareInfo objects as dicts."""
+    if namespace.experiment not in results:
+        return results
+    software_key = ramble.experiment_result._OUTPUT_MAPPING[namespace.software]
+    serialized_experiments = []
+    for exp in results[namespace.experiment]:
+        software_info = exp.get(software_key)
+        if software_info:
+            exp_copy = exp.copy()
+            exp_copy[software_key] = {
+                key: [pkg.to_dict() if hasattr(pkg, "to_dict") else pkg for pkg in pkg_list]
+                for key, pkg_list in software_info.items()
+            }
+            serialized_experiments.append(exp_copy)
+        else:
+            serialized_experiments.append(exp)
+    serialized = results.copy()
+    serialized[namespace.experiment] = serialized_experiments
+    return serialized
 
 
 def _filter_results(results, summary_only, fom_origin_types=None):
