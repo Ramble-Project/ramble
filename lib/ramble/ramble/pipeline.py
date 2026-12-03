@@ -298,7 +298,9 @@ class AnalyzePipeline(Pipeline):
     ):
         super().__init__(workspace, filters)
         self.action_string = "Analyzing"
-        self.output_formats = ["text"] if output_formats is None else output_formats
+        if output_formats is None:
+            output_formats = ramble.config.get("config:analyze_formats")
+        self.output_formats = ["text"] if not output_formats else output_formats
         self.upload_results = upload
         self.print_results = print_results
         self.summary_only = summary_only
