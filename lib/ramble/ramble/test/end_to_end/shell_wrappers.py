@@ -9,6 +9,7 @@
 import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -24,6 +25,14 @@ _SETUP_ENV_FILE = {
     "fish": "setup-env.fish",
     "tcsh": "setup-env.csh",
 }
+
+
+def _shell_env():
+    """Return a copy of the environment pinned to the running Python interpreter."""
+    env = os.environ.copy()
+    env["RAMBLE_PYTHON"] = sys.executable
+    env["_RAMBLE_PYTHON"] = sys.executable
+    return env
 
 
 @pytest.mark.parametrize("shell", _SHELLS_TO_TEST)
@@ -75,11 +84,12 @@ ramble workspace activate non_existent_workspace
         stderr=subprocess.PIPE,
         universal_newlines=True,
         cwd=str(tmpdir),
-        env=os.environ.copy(),
+        env=_shell_env(),
         check=False,
     )
 
     assert process.returncode == 1
+    assert "No such workspace: 'non_existent_workspace'" in process.stderr
 
 
 @pytest.mark.parametrize("shell", _SHELLS_TO_TEST)
@@ -137,6 +147,7 @@ exit 0
     with open(test_script_path, "w", encoding="utf-8") as f:
         f.write(script_content)
 
+    env = _shell_env()
     try:
         cmd = [shell, test_script_path]
         process = subprocess.run(
@@ -145,7 +156,7 @@ exit 0
             stderr=subprocess.PIPE,
             universal_newlines=True,
             cwd=str(tmpdir),
-            env=os.environ.copy(),
+            env=env,
             check=False,
         )
         if process.returncode != 0:
@@ -159,6 +170,7 @@ exit 0
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             universal_newlines=True,
+            env=env,
             check=False,
         )
 
@@ -225,6 +237,7 @@ exit 0
     with open(test_script_path, "w", encoding="utf-8") as f:
         f.write(script_content)
 
+    env = _shell_env()
     try:
         cmd = [shell, test_script_path]
         process = subprocess.run(
@@ -233,7 +246,7 @@ exit 0
             stderr=subprocess.PIPE,
             universal_newlines=True,
             cwd=str(tmpdir),
-            env=os.environ.copy(),
+            env=env,
             check=False,
         )
         if process.returncode != 0:
@@ -247,6 +260,7 @@ exit 0
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             universal_newlines=True,
+            env=env,
             check=False,
         )
 
@@ -320,6 +334,7 @@ exit 0
     with open(test_script_path, "w", encoding="utf-8") as f:
         f.write(script_content)
 
+    env = _shell_env()
     try:
         cmd = [shell, test_script_path]
         process = subprocess.run(
@@ -328,7 +343,7 @@ exit 0
             stderr=subprocess.PIPE,
             universal_newlines=True,
             cwd=str(tmpdir),
-            env=os.environ.copy(),
+            env=env,
             check=False,
         )
         if process.returncode != 0:
@@ -345,5 +360,6 @@ exit 0
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             universal_newlines=True,
+            env=env,
             check=False,
         )

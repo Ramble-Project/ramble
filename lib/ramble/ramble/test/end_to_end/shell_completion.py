@@ -15,12 +15,22 @@ bash shell does: by sourcing ``setup-env.sh`` and calling the completion functio
 import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 
 from ramble import paths
 
 pytestmark = pytest.mark.maybeslow
+
+
+def _shell_env():
+    """Return a copy of the environment pinned to the running Python interpreter."""
+    env = os.environ.copy()
+    env["RAMBLE_PYTHON"] = sys.executable
+    env["_RAMBLE_PYTHON"] = sys.executable
+    return env
+
 
 # Marker used to pair up a completion invocation with its output.
 _CASE_MARKER = "RMBCASE"
@@ -91,7 +101,7 @@ def _run_completions(tmpdir, invocations, shell="bash"):
         capture_output=True,
         text=True,
         cwd=str(tmpdir),
-        env=os.environ.copy(),
+        env=_shell_env(),
         check=False,
         timeout=600,
     )
@@ -148,6 +158,7 @@ def test_every_subcommand_completes_help_flag(tmpdir, supported_shell):
         [paths.ramble_script, "commands", "--format=subcommands"],
         capture_output=True,
         text=True,
+        env=_shell_env(),
         check=True,
     ).stdout.split("\n")
 
@@ -184,7 +195,7 @@ echo "{_CASE_MARKER}:${{COMPREPLY[*]}}"
         capture_output=True,
         text=True,
         cwd=str(tmpdir),
-        env=os.environ.copy(),
+        env=_shell_env(),
         check=False,
     )
     assert process.returncode == 0
@@ -201,7 +212,7 @@ def test_workspace_activate_completion(tmpdir, supported_shell):
     """Test completion of workspace names for workspace activate."""
     setup_env = os.path.join(paths.share_path, "setup-env.sh")
     script_path = str(tmpdir.join(f"test_ws_completion.{supported_shell}"))
-    ws_name = "test_ws_autocomp"
+    ws_name = f"test_ws_autocomp_{supported_shell}"
     with open(script_path, "w", encoding="utf-8") as f:
         f.write(f"""source "{setup_env}"
 ramble workspace create {ws_name} > /dev/null 2>&1
@@ -214,7 +225,7 @@ ramble workspace remove -y {ws_name} > /dev/null 2>&1
         capture_output=True,
         text=True,
         cwd=str(tmpdir),
-        env=os.environ.copy(),
+        env=_shell_env(),
         check=False,
     )
     assert process.returncode == 0, f"{supported_shell} failed with {process.stderr}"
@@ -249,7 +260,7 @@ ramble workspace deactivate > /dev/null 2>&1
             capture_output=True,
             text=True,
             cwd=str(tmpdir),
-            env=os.environ.copy(),
+            env=_shell_env(),
             check=False,
         )
         assert process.returncode == 0, f"{supported_shell} failed with {process.stderr}"
@@ -269,5 +280,6 @@ ramble workspace deactivate > /dev/null 2>&1
             [paths.ramble_script, "workspace", "rm", "-y", ws_name],
             capture_output=True,
             text=True,
+            env=_shell_env(),
             check=False,
         )
