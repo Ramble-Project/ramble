@@ -6,9 +6,7 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-import ramble.util.shell_utils
 from ramble.modkit import *
-from ramble.util.executable import CommandExecutable
 
 
 class Perf(BasicModifier):
@@ -92,17 +90,8 @@ class Perf(BasicModifier):
         when=["~use_sudo"],
     )
 
-    executable_modifier("apply_perf")
-
-    def apply_perf(self, exe_name, exe, app_inst=None):
-        pre_cmds = []
-        post_cmds = []
-
-        shell = ramble.config.get("config:shell")
-        last_pid_str = ramble.util.shell_utils.last_pid_var(shell)
-        hostname_cmd = ramble.util.shell_utils.cmd_sub_str(shell, "uname -n")
-
-        perf_cmd = "{perf_path} {perf_subcommand} {perf_flags}"
+    def _perf_command(self, exe_name, exe, app_inst=None):
+        perf_cmd = "{sudo_prefix}{perf_path} {perf_subcommand} {perf_flags}"
 
         events = self.expander.expand_var_name("perf_events")
         if events and events != "None":
@@ -112,41 +101,16 @@ class Perf(BasicModifier):
         if metrics and metrics != "None":
             perf_cmd += f" -M '{metrics}'"
 
-        log_path = (
-            "{experiment_run_dir}/perf_{experiment_name}_"
-            + hostname_cmd
-            + ".out"
-        )
+        return perf_cmd
 
-        pre_cmds.append(
-            CommandExecutable(
-                f"start-perf-{exe_name}",
-                template=[
-                    f'perf_log="{log_path}"',
-                    f'{{sudo_prefix}}{perf_cmd} > "$perf_log" 2>&1 &',
-                    f"perf_pid={last_pid_str}",
-                ],
-                mpi=False,
-                redirect="",
-                output_capture="",
-            )
-        )
-
-        post_cmds.append(
-            CommandExecutable(
-                f"stop-perf-{exe_name}",
-                template=[
-                    '{sudo_prefix}kill -INT "$perf_pid"',
-                    "sleep 2",
-                    'if ps -p "$perf_pid" > /dev/null; then {sudo_prefix}kill -9 "$perf_pid"; fi',
-                ],
-                mpi=False,
-                redirect="",
-                output_capture="",
-            )
-        )
-
-        return pre_cmds, post_cmds
+    executable_monitor(
+        "perf",
+        command=_perf_command,
+        log="{experiment_run_dir}/perf_{experiment_name}_{hostname}.out",
+        stop_signal="INT",
+        kill_prefix="{sudo_prefix}",
+        kill_timeout=2,
+    )
 
     figure_of_merit(
         "cycles",

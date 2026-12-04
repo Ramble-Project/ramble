@@ -6,11 +6,7 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-import re
-
-import ramble.util.shell_utils
 from ramble.modkit import *
-from ramble.util.executable import CommandExecutable
 
 
 class SysStat(BasicModifier):
@@ -85,50 +81,8 @@ class SysStat(BasicModifier):
         mode="custom",
     )
 
-    executable_modifier("apply_sampler")
-
-    def apply_sampler(self, exe_name, exe, app_inst=None):
-        pre_cmds = []
-        post_cmds = []
-
-        exe_regex = self.expander.expand_var_name("apply_sampler_exe_regex")
-        applicable = exe_regex and re.match(exe_regex, exe_name)
-
-        if applicable:
-            shell = ramble.config.get("config:shell")
-            last_pid_str = ramble.util.shell_utils.last_pid_var(shell)
-            hostname_str = ramble.util.shell_utils.cmd_sub_str(
-                shell, "uname -n"
-            )
-
-            pre_cmds.append(
-                CommandExecutable(
-                    f"add-sampler-{exe_name}",
-                    template=[
-                        f'log_path="{{experiment_run_dir}}/sampler_{exe_name}_{hostname_str}.out"',
-                        '{sampler_cmd} > "$log_path" 2>&1 &',
-                        f"sampler_cmd_pid={last_pid_str}",
-                    ],
-                    mpi=False,
-                    redirect="",
-                    output_capture="",
-                ),
-            )
-
-            post_cmds.append(
-                CommandExecutable(
-                    f"cleanup-sampler-{exe_name}",
-                    template=[
-                        r"""
-if ps -p "$sampler_cmd_pid" > /dev/null; then
-    kill "$sampler_cmd_pid"
-fi
-            """.strip(),
-                    ],
-                    mpi=False,
-                    redirect="",
-                    output_capture="",
-                )
-            )
-
-        return pre_cmds, post_cmds
+    executable_monitor(
+        "sampler",
+        command="{sampler_cmd}",
+        executable_name_regex="{apply_sampler_exe_regex}",
+    )
