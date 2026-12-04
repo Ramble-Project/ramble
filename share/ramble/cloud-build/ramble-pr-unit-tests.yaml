@@ -81,11 +81,11 @@ steps:
     entrypoint: /bin/bash
     env:
     - 'COMMIT_SHA=$COMMIT_SHA'
-    - 'CODECOV_TOKEN=$_CODECOV_TOKEN'
     - 'PUSH_CODECOV=$_PUSH_CODECOV'
     - 'BASE_BRANCH=$_BASE_BRANCH'
     - 'PR_NUMBER=$_PR_NUMBER'
     - 'TRIGGER_NAME=$TRIGGER_NAME'
+    secretEnv: ['CODECOV_TOKEN']
 substitutions:
   _SPACK_REF: v1.2.2
   _PYTHON_VER: 3.13.5
@@ -97,3 +97,8 @@ queueTtl: 7200s
 options:
   pool:
     name: '$_WORKER_POOL'
+
+availableSecrets:
+  secretManager:
+  - versionName: projects/$PROJECT_ID/secrets/ramble-codecov-token/versions/latest
+    env: 'CODECOV_TOKEN'

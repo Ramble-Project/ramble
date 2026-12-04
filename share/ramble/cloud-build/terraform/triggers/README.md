@@ -29,11 +29,29 @@ To rotate the Slack webhook URL:
 2. Add a new version to the `ramble-slack-webhook` secret in Secret Manager:
 
 ```bash
-printf "<webhook-url>" | \
+printf '%s' '<webhook-url>' | \
   gcloud secrets versions add ramble-slack-webhook \
     --project=ramble-eng \
     --data-file=-
 ```
 
 3. Re-run `terraform apply` so the notifier configuration and Cloud Run revision pick up the latest secret version.
+
+## Codecov Token Setup
+
+The Codecov upload token used by the Codecov unit test triggers is stored in GCP Secret Manager under `ramble-codecov-token` and injected at build time via `availableSecrets` in `ramble-pr-unit-tests.yaml`. The Cloud Build service account executing these triggers must have `roles/secretmanager.secretAccessor` on `ramble-codecov-token`.
+
+To rotate the Codecov upload token:
+
+1. Generate a new repository upload token in Codecov settings.
+2. Add a new version to the `ramble-codecov-token` secret in Secret Manager:
+
+```bash
+printf '%s' '<codecov-token>' | \
+  gcloud secrets versions add ramble-codecov-token \
+    --project=ramble-eng \
+    --data-file=-
+```
+
+No `terraform apply` is required after rotation because Cloud Build resolves `versions/latest` at runtime. Once a subsequent build succeeds, disable or destroy the old secret version.
 
