@@ -278,6 +278,11 @@ def _get_modifier_outputs():
         ),
         ("executable_modifiers", "exec_modifier_name", "+exec_modifier_active"),
         (
+            "executable_monitors",
+            "exec_monitor_name",
+            ["echo monitor", "+exec_monitor_active"],
+        ),
+        (
             "env_var_modifications",
             ["ENV_VAR_MOD", "APP_ENV_VAR"],
             ["ENV_VAR_MOD_SET", "info_mode=info-mode", "APPEND", "unset", "PREPEND"],

@@ -37,6 +37,7 @@ def test_modifier_type_features(mod_class):
     assert hasattr(test_mod, "success_criteria")
     assert hasattr(test_mod, "builtins")
     assert hasattr(test_mod, "executable_modifiers")
+    assert hasattr(test_mod, "executable_monitors")
     assert hasattr(test_mod, "env_var_modifications")
     assert hasattr(test_mod, "maintainers")
     assert hasattr(test_mod, "package_manager_configs")
@@ -404,6 +405,94 @@ def test_executable_modifier_directive(mod_class):
         mod_name = test_def
 
         assert mod_name in mod_inst.executable_modifiers[frozenset()]
+
+
+@pytest.mark.parametrize("mod_class", mod_types)
+def test_executable_monitor_directive(mod_class):
+    mod_inst = mod_class("/not/a/path")
+    mod_inst.executable_monitor(
+        "sampler",
+        command="mpstat 10",
+        log="{experiment_run_dir}/custom_{executable_name}_{hostname}.out",
+        executable_name_regex="sleep",
+        usage_filter="once",
+        append=True,
+        stop_signal="INT",
+        kill_prefix="{sudo_prefix}",
+        kill_timeout=2,
+        when=["+enable_monitor"],
+    )
+
+    def _dynamic_cmd(self, exe_name, exe, app_inst=None):
+        return f"watch {exe_name}"
+
+    mod_inst.executable_monitor("dynamic", command=_dynamic_cmd)
+
+    assert hasattr(mod_inst, "executable_monitors")
+    when_key = frozenset(["+enable_monitor"])
+    assert "sampler" in mod_inst.executable_monitors[when_key]
+    mon_conf = mod_inst.executable_monitors[when_key]["sampler"]
+    assert mon_conf["command"] == "mpstat 10"
+    assert mon_conf["log"] == "{experiment_run_dir}/custom_{executable_name}_{hostname}.out"
+    assert mon_conf["executable_name_regex"] == "sleep"
+    assert mon_conf["usage_filter"] == "once"
+    assert mon_conf["append"] is True
+    assert mon_conf["stop_signal"] == "INT"
+    assert mon_conf["kill_prefix"] == "{sudo_prefix}"
+    assert mon_conf["kill_timeout"] == 2
+    assert mon_conf["when"] == ["+enable_monitor"]
+
+    dyn_conf = mod_inst.executable_monitors[frozenset()]["dynamic"]
+    assert dyn_conf["command"] is _dynamic_cmd
+    assert dyn_conf["append"] is False
+    assert dyn_conf["stop_signal"] == "TERM"
+    assert dyn_conf["kill_prefix"] == ""
+    assert dyn_conf["kill_timeout"] == 0
+
+
+@pytest.mark.parametrize("mod_class", mod_types)
+@pytest.mark.parametrize(
+    "name,kwargs,expected_msg",
+    [
+        ("", {"command": "mpstat 10"}, "requires a non-empty name"),
+        ("sampler", {"command": ""}, "requires a non-empty command"),
+        ("sampler", {"command": 123}, "requires a non-empty command string or callable"),
+        (
+            "sampler",
+            {"command": "mpstat 10", "append": "false"},
+            "requires a boolean append value",
+        ),
+        (
+            "sampler",
+            {"command": "mpstat 10", "stop_signal": ""},
+            "requires a non-empty stop_signal",
+        ),
+        (
+            "sampler",
+            {"command": "mpstat 10", "stop_signal": "-"},
+            "requires a non-empty stop_signal",
+        ),
+        (
+            "sampler",
+            {"command": "mpstat 10", "stop_signal": 15},
+            "requires a non-empty stop_signal",
+        ),
+        (
+            "sampler",
+            {"command": "mpstat 10", "kill_timeout": -1},
+            "requires a non-negative integer kill_timeout",
+        ),
+        (
+            "sampler",
+            {"command": "mpstat 10", "kill_timeout": True},
+            "requires a non-negative integer kill_timeout",
+        ),
+    ],
+)
+def test_executable_monitor_directive_errors(mod_class, name, kwargs, expected_msg):
+    mod_inst = mod_class("/not/a/path")
+    with pytest.raises(DirectiveError, match=expected_msg):
+        mod_inst.executable_monitor(name, **kwargs)
 
 
 def add_env_var_modification(mod_inst, env_var_mod_num=1):

@@ -185,6 +185,12 @@ class Info(BasicModifier):
 
         return prepend_execs, append_execs
 
+    executable_monitor(
+        "exec_monitor_name",
+        command="echo monitor",
+        when=["+exec_monitor_active"],
+    )
+
     variable_modification(
         "var_mod_name",
         modification="test var modified",
