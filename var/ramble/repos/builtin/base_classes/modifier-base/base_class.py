@@ -10,7 +10,9 @@
 import fnmatch
 import re
 
+import ramble.config
 import ramble.repository
+import ramble.util.shell_utils
 from ramble.error import (
     ConflictingModifiersError,
     InvalidModeError,
@@ -23,6 +25,7 @@ from ramble.language.modifier_language import (
 )
 from ramble.pipeline import pipelines as pipeline_enum
 from ramble.util.conflicts import MODIFIER_CONFLICT
+from ramble.util.executable import CommandExecutable
 from ramble.util.logger import logger
 from ramble.util.naming import NS_SEPARATOR
 
@@ -424,10 +427,181 @@ class ModifierBase(ObjectMixin, metaclass=DirectiveMeta):
 
         return apply
 
+    def _build_monitor_stop_function(
+        self, stop_func, pid_var, kill_cmd, signal_name, kill_timeout
+    ):
+        """Build POSIX shell lines defining a monitor stop helper function."""
+
+        def _send_signal(sig, indent):
+            return [
+                f'{indent}_kids=$(pgrep -P "$_pid" 2>/dev/null || true)',
+                (
+                    f'{indent}[ -n "$_kids" ] && '
+                    f"{kill_cmd} -{sig} $_kids 2>/dev/null || true"
+                ),
+                f'{indent}{kill_cmd} -{sig} "$_pid" 2>/dev/null || true',
+            ]
+
+        lines = [
+            f"{stop_func}() {{",
+            f'    if [ -z "${{{pid_var}:-}}" ]; then return 0; fi',
+            f'    _pid="${pid_var}"; {pid_var}=""',
+        ]
+        lines.extend(_send_signal(signal_name, "    "))
+
+        if kill_timeout > 0:
+            lines.extend(
+                [
+                    '    if ps -p "$_pid" > /dev/null 2>&1; then',
+                    f"        sleep {kill_timeout}",
+                    '        if ps -p "$_pid" > /dev/null 2>&1; then',
+                ]
+            )
+            lines.extend(_send_signal("KILL", "            "))
+            lines.extend(["        fi", "    fi"])
+
+        lines.append("}")
+        return lines
+
+    def build_executable_monitor(
+        self,
+        executable_name,
+        name,
+        command,
+        log=None,
+        executable_name_regex=None,
+        append=False,
+        stop_signal="TERM",
+        kill_prefix="",
+        kill_timeout=0,
+    ):
+        """Build pre and post CommandExecutables for a background monitor.
+
+        Args:
+            executable_name (str): Name of the target application executable.
+            name (str): Monitor identifier used to derive shell variable names
+                and the default log file name.
+            command (str): Command template to run in the background.
+            log (str | None): Optional log file path template. Supports
+                ``{executable_name}`` and ``{hostname}``.
+            executable_name_regex (str | None): Optional regex template
+                matched against ``executable_name``.
+            append (bool): If True, append monitor output using ``>>`` instead
+                of overwriting with ``>``.
+            stop_signal (str): Signal name used to stop the monitor process.
+            kill_prefix (str): Optional command prefix before ``kill``, such as
+                ``"{sudo_prefix}"``.
+            kill_timeout (int): Seconds to wait after ``stop_signal`` before
+                sending ``KILL`` if the monitor is still running.
+
+        Returns:
+            (list, list): Lists of ``CommandExecutable`` objects to prepend
+                and append around the target executable.
+        """
+        # Only monitor executables whose names match the regex.
+        if executable_name_regex is not None:
+            expanded_regex = self.expander.expand_var(executable_name_regex)
+            if not expanded_regex or not re.match(
+                expanded_regex, executable_name
+            ):
+                return [], []
+
+        # Derive shell-safe names from the modifier and monitor names.
+        safe_mod = re.sub(r"\W+", "_", self.name or "").strip("_")
+        safe_mon = re.sub(r"\W+", "_", name).strip("_") or "monitor"
+        safe_name = f"{safe_mod}__{safe_mon}" if safe_mod else safe_mon
+        if safe_name[0].isdigit():
+            safe_name = f"monitor_{safe_name}"
+        log_var = f"{safe_name}_log"
+        pid_var = f"{safe_name}_pid"
+        stop_func = f"_ramble_stop_{safe_name}"
+
+        # Normalize redirect, signal, and optional kill prefix.
+        redirect_op = ">>" if append else ">"
+        signal_name = stop_signal.lstrip("-")
+        prefix = self.expander.expand_var(kill_prefix or "").strip()
+        kill_cmd = f"{prefix} kill" if prefix else "kill"
+
+        # Determine which shell this experiment uses.
+        shell = ramble.config.get("config:shell")
+        base_shell = ramble.util.shell_utils.get_compatible_base_shell(shell)
+        last_pid_str = ramble.util.shell_utils.last_pid_var(shell)
+
+        # Use the given log path or fall back to the default filename.
+        log_template = log or (
+            f"{{experiment_run_dir}}/{name}_"
+            "{executable_name}_{hostname}.out"
+        )
+        # {hostname} is not a Ramble keyword; expand to shell command sub.
+        if "{hostname}" in log_template or "{hostname}" in command:
+            hostname_str = ramble.util.shell_utils.cmd_sub_str(
+                shell, "uname -n"
+            )
+            log_template = log_template.replace("{hostname}", hostname_str)
+            command = command.replace("{hostname}", hostname_str)
+
+        pre_template = [
+            f'{log_var}="{log_template}"',
+            f'{command} {redirect_op} "${log_var}" 2>&1 &',
+            f"{pid_var}={last_pid_str}",
+        ]
+
+        # POSIX functions and traps are only supported on sh-compatible shells.
+        if base_shell == "sh":
+            pre_template.extend(
+                self._build_monitor_stop_function(
+                    stop_func=stop_func,
+                    pid_var=pid_var,
+                    kill_cmd=kill_cmd,
+                    signal_name=signal_name,
+                    kill_timeout=kill_timeout,
+                )
+            )
+            # Track cleanup helpers together so multiple monitors do not
+            # clobber each other's trap; INT/TERM exit to trigger EXIT.
+            pre_template.extend(
+                [
+                    (
+                        "_ramble_monitor_cleanups="
+                        f'"${{_ramble_monitor_cleanups:-}} {stop_func}"'
+                    ),
+                    (
+                        "trap 'for _fn in $_ramble_monitor_cleanups; "
+                        'do "$_fn"; done\' EXIT'
+                    ),
+                    "trap 'exit 130' INT",
+                    "trap 'exit 143' TERM",
+                ]
+            )
+            post_template = [stop_func]
+        else:
+            post_template = [
+                f'{kill_cmd} -{signal_name} "${pid_var}" 2>/dev/null || true'
+            ]
+        pre_cmds = [
+            CommandExecutable(
+                f"start-monitor-{name}-{executable_name}",
+                template=pre_template,
+                mpi=False,
+                redirect="",
+                output_capture="",
+            )
+        ]
+        post_cmds = [
+            CommandExecutable(
+                f"stop-monitor-{name}-{executable_name}",
+                template=post_template,
+                mpi=False,
+                redirect="",
+                output_capture="",
+            )
+        ]
+        return pre_cmds, post_cmds
+
     def apply_executable_modifiers(
         self, executable_name, executable, app_inst=None
     ):
-        """Apply all executable modifiers to an executable
+        """Apply all executable modifiers and monitors to an executable
 
         Args:
             executable_name (str): Name of executable
@@ -455,6 +629,41 @@ class ModifierBase(ObjectMixin, metaclass=DirectiveMeta):
 
                         pre_execs.extend(pre_exec)
                         post_execs.extend(post_exec)
+
+        for when_set, exec_monitors in self.executable_monitors.items():
+            if self.satisfy_when(when_set):
+                for mon_name, mon_conf in exec_monitors.items():
+                    mon_key = f"executable_monitor:{mon_name}"
+                    if self.executable_modification_applies(
+                        mon_key, mon_conf["usage_filter"], executable
+                    ):
+                        command = mon_conf["command"]
+                        if callable(command):
+                            command = command(
+                                self,
+                                executable_name,
+                                executable,
+                                app_inst=app_inst,
+                            )
+                            if not command:
+                                continue
+                        pre_exec, post_exec = self.build_executable_monitor(
+                            executable_name=executable_name,
+                            name=mon_name,
+                            command=command,
+                            log=mon_conf["log"],
+                            executable_name_regex=mon_conf[
+                                "executable_name_regex"
+                            ],
+                            append=mon_conf["append"],
+                            stop_signal=mon_conf["stop_signal"],
+                            kill_prefix=mon_conf["kill_prefix"],
+                            kill_timeout=mon_conf["kill_timeout"],
+                        )
+                        if pre_exec or post_exec:
+                            self._executable_modification_applied.add(mon_key)
+                            pre_execs.extend(pre_exec)
+                            post_execs.extend(post_exec)
 
         return pre_execs, post_execs
 
