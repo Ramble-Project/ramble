@@ -7,7 +7,7 @@
 # except according to those terms.
 
 import functools
-from typing import Optional
+from typing import Callable, Optional, Union
 
 import ramble.definitions.requirements
 import ramble.language.language_helpers
@@ -161,6 +161,11 @@ def executable_modifier(name, usage_filter=None, when=None, **kwargs):
     Executable modifiers are allowed to modify the input executable in place.
     Executable modifiers must return two lists of executables.
 
+    For running a background monitor around matching executables, prefer
+    ``executable_monitor``. If you also need custom commands alongside it, such
+    as a log header or post-processing, call ``self.build_executable_monitor``
+    within an ``executable_modifier``.
+
     Args:
         name (str): Name of executable modifier to use. Should be the name of a
                     class method.
@@ -192,6 +197,139 @@ def executable_modifier(name, usage_filter=None, when=None, **kwargs):
         }
 
     return _executable_modifier
+
+
+@modifier_directive("executable_monitors")
+def executable_monitor(
+    name: str,
+    command: Union[str, Callable[..., str]],
+    log: Optional[str] = None,
+    executable_name_regex: Optional[str] = None,
+    usage_filter: Optional[str] = None,
+    append: bool = False,
+    stop_signal: str = "TERM",
+    kill_prefix: str = "",
+    kill_timeout: int = 0,
+    when=None,
+    **kwargs,
+):
+    """Register an executable monitor
+
+    Executable monitors run a background command around matching non-builtin
+    application executables. Before the target executable starts, Ramble
+    launches the monitor command in the background, records its PID, and
+    registers a shell trap on sh-compatible shells so the monitor is stopped
+    even if the script exits early. After the target executable finishes,
+    Ramble stops the monitor process.
+
+    For example:
+
+    .. code-block:: python
+
+      executable_monitor(
+          "disk_watcher",            # Identifier for PID/log vars and default log name
+          command="iostat -xzt 5",   # Background command to run during the executable
+          executable_name_regex="sleep",  # Only attach when executable name matches regex
+      )
+
+    For a matching executable named ``sleep``, this wraps it with commands
+    roughly equivalent to:
+
+    .. code-block:: bash
+
+      disk_watcher_log="/.../disk_watcher_sleep_`uname -n`.out"
+
+      iostat -xzt 5 > "$disk_watcher_log" 2>&1 &
+      disk_watcher_pid=$!
+      _ramble_stop_disk_watcher() { ... }
+      _ramble_monitor_cleanups="${_ramble_monitor_cleanups:-} _ramble_stop_disk_watcher"
+      trap 'for _fn in $_ramble_monitor_cleanups; do "$_fn"; done' EXIT
+      trap 'exit 130' INT
+      trap 'exit 143' TERM
+
+      sleep $SLEEP_TIME
+
+      _ramble_stop_disk_watcher
+
+    Args:
+        name (str): Identifier for the monitor. Used to derive shell variable
+                    names (``<name>_pid``, ``<name>_log``) and the default log
+                    file name.
+        command (str | Callable): Command template to run in the background while the
+                                  target executable runs, or a callable
+                                  ``(self, exe_name, exe, app_inst=None) -> str``
+                                  that returns the command template dynamically.
+        log (str | None): Log file path template for monitor stdout and stderr.
+                          Supports ``{executable_name}`` and ``{hostname}``.
+                          Defaults to
+                          ``{experiment_run_dir}/<name>_{executable_name}_{hostname}.out``.
+        executable_name_regex (str | None): Optional regex template matched against each
+                                            executable's name. If omitted, applies to all
+                                            matching executables.
+        usage_filter (str | None): Filters how this monitor is applied, using
+                                   the same options as ``executable_modifier``
+                                   (e.g. ``None``, ``"once"``, ``"first_mpi"``,
+                                   ``"all_mpi"``).
+        append (bool): If True, append monitor output to ``log`` using ``>>``
+                       instead of overwriting with ``>``. Defaults to ``False``.
+        stop_signal (str): Signal name used to stop the monitor process, such as
+                           ``"TERM"`` or ``"INT"``. Defaults to ``"TERM"``.
+        kill_prefix (str): Optional command prefix placed before ``kill``, such as
+                           ``"{sudo_prefix}"`` for monitors started with ``sudo``.
+        kill_timeout (int): Seconds to wait after sending ``stop_signal`` before
+                            force-killing with ``KILL`` if still running.
+                            Defaults to ``0`` to skip the forced-kill fallback.
+        when (list | None): List of when conditions this executable monitor
+                            should apply in.
+    """
+
+    def _executable_monitor(mod):
+        if not name:
+            raise DirectiveError(
+                f"executable_monitor directive on modifier {mod.name} requires a non-empty name."
+            )
+        if not command or (not isinstance(command, str) and not callable(command)):
+            raise DirectiveError(
+                f"executable_monitor directive '{name}' on modifier {mod.name} "
+                "requires a non-empty command string or callable."
+            )
+        if not isinstance(append, bool):
+            raise DirectiveError(
+                f"executable_monitor directive '{name}' on modifier {mod.name} "
+                "requires a boolean append value."
+            )
+        if not isinstance(stop_signal, str) or not stop_signal.lstrip("-"):
+            raise DirectiveError(
+                f"executable_monitor directive '{name}' on modifier {mod.name} "
+                "requires a non-empty stop_signal."
+            )
+        if isinstance(kill_timeout, bool) or not isinstance(kill_timeout, int) or kill_timeout < 0:
+            raise DirectiveError(
+                f"executable_monitor directive '{name}' on modifier {mod.name} "
+                "requires a non-negative integer kill_timeout."
+            )
+
+        when_list = ramble.language.language_helpers.build_when_list(
+            when, mod, name, "executable_monitor"
+        )
+        when_set = frozenset(when_list)
+
+        if when_set not in mod.executable_monitors:
+            mod.executable_monitors[when_set] = {}
+
+        mod.executable_monitors[when_set][name] = {
+            "command": command,
+            "log": log,
+            "executable_name_regex": executable_name_regex,
+            "usage_filter": usage_filter,
+            "append": append,
+            "stop_signal": stop_signal,
+            "kill_prefix": kill_prefix,
+            "kill_timeout": kill_timeout,
+            "when": when_list,
+        }
+
+    return _executable_monitor
 
 
 @modifier_directive("env_var_modifications")
