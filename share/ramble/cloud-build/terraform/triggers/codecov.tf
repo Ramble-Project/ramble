@@ -1,3 +1,9 @@
+# TODO: Remove once codecov_pr and codecov_push switch to ramble-codecov-unit-tests.yaml.
+data "google_secret_manager_secret_version" "codecov_token" {
+  secret  = "ramble-codecov-token"
+  version = "latest"
+}
+
 locals {
   codecov_image = local.image_map[local.codecov_image_key]
 }
@@ -35,15 +41,18 @@ resource "google_cloudbuild_trigger" "codecov_pr" {
 
   include_build_logs = "INCLUDE_BUILD_LOGS_WITH_STATUS"
 
+  # TODO: Switch to share/ramble/cloud-build/ramble-codecov-unit-tests.yaml and drop
+  # _CODECOV_TOKEN in a follow-up PR once existing open PRs include the new config.
   filename = "share/ramble/cloud-build/ramble-pr-unit-tests.yaml"
 
   substitutions = {
-    _BASE_IMG     = local.codecov_image.base
-    _BASE_VER     = local.codecov_image.base_ver
-    _PYTHON_VER   = local.codecov_image.python
-    _SPACK_REF    = local.codecov_image.spack
-    _PUSH_CODECOV = "true"
-    _WORKER_POOL  = google_cloudbuild_worker_pool.unit_test_pool.id
+    _BASE_IMG      = local.codecov_image.base
+    _BASE_VER      = local.codecov_image.base_ver
+    _PYTHON_VER    = local.codecov_image.python
+    _SPACK_REF     = local.codecov_image.spack
+    _PUSH_CODECOV  = "true"
+    _CODECOV_TOKEN = data.google_secret_manager_secret_version.codecov_token.secret_data
+    _WORKER_POOL   = google_cloudbuild_worker_pool.unit_test_pool.id
   }
 }
 
@@ -61,14 +70,17 @@ resource "google_cloudbuild_trigger" "codecov_push" {
 
   include_build_logs = "INCLUDE_BUILD_LOGS_WITH_STATUS"
 
+  # TODO: Switch to share/ramble/cloud-build/ramble-codecov-unit-tests.yaml and drop
+  # _CODECOV_TOKEN in a follow-up PR once existing open PRs include the new config.
   filename = "share/ramble/cloud-build/ramble-pr-unit-tests.yaml"
 
   substitutions = {
-    _BASE_IMG     = local.codecov_image.base
-    _BASE_VER     = local.codecov_image.base_ver
-    _PYTHON_VER   = local.codecov_image.python
-    _SPACK_REF    = local.codecov_image.spack
-    _PUSH_CODECOV = "true"
-    _WORKER_POOL  = google_cloudbuild_worker_pool.unit_test_pool.id
+    _BASE_IMG      = local.codecov_image.base
+    _BASE_VER      = local.codecov_image.base_ver
+    _PYTHON_VER    = local.codecov_image.python
+    _SPACK_REF     = local.codecov_image.spack
+    _PUSH_CODECOV  = "true"
+    _CODECOV_TOKEN = data.google_secret_manager_secret_version.codecov_token.secret_data
+    _WORKER_POOL   = google_cloudbuild_worker_pool.unit_test_pool.id
   }
 }

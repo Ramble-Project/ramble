@@ -39,7 +39,7 @@ printf '%s' '<webhook-url>' | \
 
 ## Codecov Token Setup
 
-The Codecov upload token used by the Codecov unit test triggers is stored in GCP Secret Manager under `ramble-codecov-token` and injected at build time via `availableSecrets` in `ramble-pr-unit-tests.yaml`. The Cloud Build service account executing these triggers must have `roles/secretmanager.secretAccessor` on `ramble-codecov-token`.
+The Codecov upload token used by the Codecov unit test triggers is stored in GCP Secret Manager under `ramble-codecov-token` and injected at build time via `availableSecrets` in `ramble-codecov-unit-tests.yaml`. The Cloud Build service account executing these triggers must have `roles/secretmanager.secretAccessor` on `ramble-codecov-token`.
 
 To rotate the Codecov upload token:
 

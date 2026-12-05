@@ -9,7 +9,7 @@
 tags:
   # This is used for filtering builds related to a specific PR
   - '$TRIGGER_NAME-$_PR_NUMBER'
-steps: 
+steps:
   # Cancel older builds
   - name: 'gcr.io/cloud-builders/gcloud'
     entrypoint: 'bash'
@@ -23,69 +23,18 @@ steps:
       - 'PROJECT_ID=$PROJECT_ID'
       - 'LOCATION=$LOCATION'
   - name: us-central1-docker.pkg.dev/$PROJECT_ID/ramble-repo/ramble-${_BASE_IMG}-${_BASE_VER}-spack${_SPACK_REF}-python${_PYTHON_VER}:latest
-    args:
-      - '-c'
-      - |
-        . /workspace/share/ramble/cloud-build/setup-ci-env.sh
-
-        if [ -n "$$PUSH_CODECOV" ]; then
-          export UNIT_TEST_COVERAGE=true
-        fi
-
-        LONG=true /workspace/share/ramble/qa/run-unit-tests
-        # $$ characters are required for cloud-build:
-        # https://cloud.google.com/build/docs/configuring-builds/substitute-variable-values
-        unit_err=$$?
-
-        coverage_err=0
-        if [ "$$UNIT_TEST_COVERAGE" = "true" ]; then
-          coverage report -m --fail-under=77
-          # $$ characters are required for cloud-build:
-          # https://cloud.google.com/build/docs/configuring-builds/substitute-variable-values
-          coverage_err=$$?
-        fi
-
-        error=0
-        # $$ characters are required for cloud-build:
-        # https://cloud.google.com/build/docs/configuring-builds/substitute-variable-values
-        if [ $$unit_err -gt 0 ]; then
-          echo "Unit error = $$unit_err"
-          echo " ***** Unit tests failed"
-          error=1
-        fi
-
-        # $$ characters are required for cloud-build:
-        # https://cloud.google.com/build/docs/configuring-builds/substitute-variable-values
-        if [ $$coverage_err -gt 0 ]; then
-          python3 -c 'import sys; exit(0 if sys.version_info >= (3, 9) else 1)'
-          py_version_check_err=$$?
-          if [ $$py_version_check_err -eq 0 ]; then
-            if [ $$coverage_err == 2 ]; then
-              echo "Code coverage dropped below the minimum level."
-              echo " ***** Coverage decreased"
-            else
-              echo "Code coverage report generation failed."
-              echo " ***** Coverage report generic error"
-            fi
-
-            error=1
-          else
-            echo "Skipping coverage check for python version < 3.9, as the coverage number is not accurate"
-          fi
-        fi
-
-        # $$ characters are required for cloud-build:
-        # https://cloud.google.com/build/docs/configuring-builds/substitute-variable-values
-        exit $$error
     id: ramble-unit-tests
     entrypoint: /bin/bash
+    args:
+      - '/workspace/share/ramble/cloud-build/run-ci-unit-tests.sh'
     env:
-    - 'COMMIT_SHA=$COMMIT_SHA'
-    - 'PUSH_CODECOV=$_PUSH_CODECOV'
-    - 'BASE_BRANCH=$_BASE_BRANCH'
-    - 'PR_NUMBER=$_PR_NUMBER'
-    - 'TRIGGER_NAME=$TRIGGER_NAME'
-    secretEnv: ['CODECOV_TOKEN']
+      - 'COMMIT_SHA=$COMMIT_SHA'
+      # TODO: Remove CODECOV_TOKEN once codecov triggers switch to ramble-codecov-unit-tests.yaml.
+      - 'CODECOV_TOKEN=$_CODECOV_TOKEN'
+      - 'PUSH_CODECOV=$_PUSH_CODECOV'
+      - 'BASE_BRANCH=$_BASE_BRANCH'
+      - 'PR_NUMBER=$_PR_NUMBER'
+      - 'TRIGGER_NAME=$TRIGGER_NAME'
 substitutions:
   _SPACK_REF: v1.2.2
   _PYTHON_VER: 3.13.5
@@ -97,8 +46,3 @@ queueTtl: 7200s
 options:
   pool:
     name: '$_WORKER_POOL'
-
-availableSecrets:
-  secretManager:
-  - versionName: projects/$PROJECT_ID/secrets/ramble-codecov-token/versions/latest
-    env: 'CODECOV_TOKEN'

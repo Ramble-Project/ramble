@@ -1,0 +1,53 @@
+# Copyright 2022-2026 The Ramble Authors
+#
+# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
+# option. This file may not be copied, modified, or distributed
+# except according to those terms.
+
+tags:
+  # This is used for filtering builds related to a specific PR
+  - '$TRIGGER_NAME-$_PR_NUMBER'
+steps:
+  # Cancel older builds
+  - name: 'gcr.io/cloud-builders/gcloud'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - 'share/ramble/cloud-build/cancel-older-builds.sh'
+    env:
+      - 'PR_NUMBER=$_PR_NUMBER'
+      - 'TRIGGER_NAME=$TRIGGER_NAME'
+      - 'BUILD_ID=$BUILD_ID'
+      - 'PROJECT_ID=$PROJECT_ID'
+      - 'LOCATION=$LOCATION'
+  - name: us-central1-docker.pkg.dev/$PROJECT_ID/ramble-repo/ramble-${_BASE_IMG}-${_BASE_VER}-spack${_SPACK_REF}-python${_PYTHON_VER}:latest
+    id: ramble-unit-tests
+    entrypoint: /bin/bash
+    args:
+      - '/workspace/share/ramble/cloud-build/run-ci-unit-tests.sh'
+    env:
+      - 'COMMIT_SHA=$COMMIT_SHA'
+      - 'PUSH_CODECOV=$_PUSH_CODECOV'
+      - 'BASE_BRANCH=$_BASE_BRANCH'
+      - 'PR_NUMBER=$_PR_NUMBER'
+      - 'TRIGGER_NAME=$TRIGGER_NAME'
+    secretEnv: ['CODECOV_TOKEN']
+substitutions:
+  _SPACK_REF: v0.23.1
+  _PYTHON_VER: 3.12.1
+  _BASE_IMG: debian
+  _BASE_VER: '12.5'
+  _PUSH_CODECOV: 'true'
+  _WORKER_POOL: ''
+timeout: 3600s
+queueTtl: 7200s
+options:
+  pool:
+    name: '$_WORKER_POOL'
+
+availableSecrets:
+  secretManager:
+    - versionName: projects/$PROJECT_ID/secrets/ramble-codecov-token/versions/latest
+      env: 'CODECOV_TOKEN'
