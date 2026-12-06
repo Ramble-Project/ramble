@@ -85,15 +85,6 @@ class StatsBase:
     def get_unit(self, unit: str) -> str:
         return unit
 
-    def report(
-        self, values: List[float], unit: str, _cache: Optional[_StatsCache] = None
-    ) -> Tuple[Union[float, str], str, str]:
-        label = f"summary::{self.name}"
-        if len(values) < self.min_count:
-            return (NA, "", label)
-        val = self._compute(values, _cache) if _cache is not None else self.compute(values)
-        return (val, self.get_unit(unit), label)
-
 
 class StatsMin(StatsBase):
     name = "min"
@@ -279,4 +270,11 @@ all_stats = [
 def report_all(values: List[float], unit: str) -> List[Tuple[Union[float, str], str, str]]:
     """Compute report tuples for all_stats while sharing intermediate values."""
     cache = _StatsCache(values)
-    return [statistic.report(values, unit, _cache=cache) for statistic in all_stats]
+    results: List[Tuple[Union[float, str], str, str]] = []
+    for statistic in all_stats:
+        label = f"summary::{statistic.name}"
+        if len(values) < statistic.min_count:
+            results.append((NA, "", label))
+        else:
+            results.append((statistic._compute(values, cache), statistic.get_unit(unit), label))
+    return results
