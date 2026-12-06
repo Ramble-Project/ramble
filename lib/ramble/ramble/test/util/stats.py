@@ -136,7 +136,10 @@ from ramble.util import stats
     ],
 )
 def test_stats_for_repeat_foms(statistic, input_values, input_units, output):
-    assert statistic.report(input_values, input_units) == output
+    results = {res[2]: res for res in stats.report_all(input_values, input_units)}
+    assert results[f"summary::{statistic.name}"] == output
+    if len(input_values) >= statistic.min_count:
+        assert statistic.compute(input_values) == output[0]
 
 
 def test_calculate_margin_of_error():

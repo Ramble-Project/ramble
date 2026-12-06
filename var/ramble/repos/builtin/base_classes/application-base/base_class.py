@@ -3942,10 +3942,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
 
                 if fom_contents["fom_is_numeric"]:
 
-                    calcs = (
-                        statistic.report(fom_values, fom_units)
-                        for statistic in ramble.util.stats.all_stats
-                    )
+                    calcs = ramble.util.stats.report_all(fom_values, fom_units)
 
                     for calc in calcs:
                         if calc[0] == ramble.util.stats.NA:
