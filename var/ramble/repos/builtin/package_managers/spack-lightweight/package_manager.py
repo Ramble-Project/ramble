@@ -997,22 +997,25 @@ class SpackRunner(CommandRunner):
         `oneapi`), so fall back to the package name from `pkg_spec` if
         `compiler_spec` is not found.
         """
+        if not self.spack or not compiler_spec:
+            return False
         # Collect candidate specs: cached match, or alias then package name
         alias_key = (compiler_spec, pkg_spec)
         if alias_key in self._compiler_spec_aliases:
             specs_to_check = [self._compiler_spec_aliases[alias_key]]
         else:
             specs_to_check = [compiler_spec]
-            comp_match = self._spec_name_regex.match(compiler_spec)
-            pkg_match = self._spec_name_regex.match(pkg_spec)
-            if (
-                comp_match
-                and pkg_match
-                and comp_match.group("name") != pkg_match.group("name")
-            ):
-                specs_to_check.append(
-                    f"{pkg_match.group('name')}{comp_match.group('rest')}"
-                )
+            if pkg_spec:
+                comp_match = self._spec_name_regex.match(compiler_spec)
+                pkg_match = self._spec_name_regex.match(pkg_spec)
+                if (
+                    comp_match
+                    and pkg_match
+                    and comp_match.group("name") != pkg_match.group("name")
+                ):
+                    specs_to_check.append(
+                        f"{pkg_match.group('name')}{comp_match.group('rest')}"
+                    )
 
         # Query `spack compiler info` for each candidate and cache the match
         prefix_args = comp_info_args[:-1]

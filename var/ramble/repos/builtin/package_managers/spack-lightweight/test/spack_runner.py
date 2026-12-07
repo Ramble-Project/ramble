@@ -832,3 +832,37 @@ def test_compiler_install_not_repeated_across_envs(
     assert [
         c for c in fake_spack.calls[calls_after_env1:] if c[-1] == pkg_spec
     ] == []
+
+
+def test_compiler_info_exists_handles_missing_spack_or_specs(
+    monkeypatch, fake_spack_commands
+):
+    fake_spack = _FakeSpack(known_compilers=["gcc@12.1.0"])
+    try:
+        sr = _fake_spack_runner(monkeypatch, fake_spack, "/env1")
+    except RunnerError as e:
+        pytest.skip("%s" % e)
+
+    assert (
+        sr._compiler_info_exists(
+            ["compiler", "info", None], None, "gcc@12.1.0"
+        )
+        is False
+    )
+    assert fake_spack.calls == []
+
+    assert (
+        sr._compiler_info_exists(
+            ["compiler", "info", "gcc@12.1.0"], "gcc@12.1.0", None
+        )
+        is True
+    )
+    assert fake_spack.calls == [["compiler", "info", "gcc@12.1.0"]]
+
+    monkeypatch.setattr(sr, "spack", None)
+    assert (
+        sr._compiler_info_exists(
+            ["compiler", "info", "gcc@12.1.0"], "gcc@12.1.0", "gcc@12.1.0"
+        )
+        is False
+    )
