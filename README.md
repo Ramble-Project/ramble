@@ -1,4 +1,16 @@
-[![HPSF Emerging Project](https://raw.githubusercontent.com/hpsfoundation/tac/main/badges/HPSF_Project_Badge_Emerging.png)](https://hpsf.io/projects/ramble/)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="share/ramble/logo/ramble-logo-full-white.svg">
+    <source media="(prefers-color-scheme: light)" srcset="share/ramble/logo/ramble-logo-full-color.svg">
+    <img src="share/ramble/logo/ramble-logo-full-color.svg" alt="Ramble" width="260">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://hpsf.io/projects/ramble/">
+    <img src="https://raw.githubusercontent.com/hpsfoundation/tac/main/badges/HPSF_Project_Badge_Emerging.png" alt="HPSF Emerging Project">
+  </a>
+</p>
 
 Ramble is a multi-platform experimentation framework that increases exploration
 productivity and improves reproducibility. Ramble is capable of driving
