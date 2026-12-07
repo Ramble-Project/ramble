@@ -389,6 +389,7 @@ def test_shell_wrapper_cd(shell, tmpdir):
             'echo "PWD_AFTER_HELP:$(pwd)"',
             "if ramble cd definitely_nonexistent_target_xyz 2>/dev/null; then exit 9; fi",
             'echo "PWD_AFTER_FAIL:$(pwd)"',
+            'if [ -n "${_RAMBLE_CD_WRAPPER+x}" ]; then exit 11; fi',
         ]
     )
     script_templates = {

@@ -751,14 +751,16 @@ def _finalize_candidates(
     if opts.limit_one:
         if opts.warn_implicit_first and len(candidates) > 1 and noun_plural and ws_name:
             others = [c[0] for c in candidates[1:]]
-            shown = ", ".join(f"'{name}'" for name in others[:_MAX_WARN_ALTERNATIVES])
+            lines = [
+                f"Matched {len(candidates)} {noun_plural} in workspace '{ws_name}'.",
+                f"Navigating to first match: {candidates[0][0]}",
+                "Other matches:",
+                *(f"- {name}" for name in others[:_MAX_WARN_ALTERNATIVES]),
+            ]
             remaining = len(others) - _MAX_WARN_ALTERNATIVES
-            other_str = f"{shown} (+{remaining} more)" if remaining > 0 else shown
-            logger.warn(
-                f"Matched {len(candidates)} {noun_plural} in workspace '{ws_name}'; "
-                f"navigating to first match '{candidates[0][0]}'. "
-                f"Other matches: {other_str}."
-            )
+            if remaining > 0:
+                lines.append(f"... (+{remaining} more)")
+            logger.warn("\n".join(lines))
         candidates = candidates[:1]
 
     return [path for _, path, _ in candidates]

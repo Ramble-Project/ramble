@@ -97,7 +97,8 @@ ramble:
     # Multiple matches emit a navigation warning listing alternatives and resolve to first match
     out_cd = cd("test_wl")
     assert "Matched 2 workloads" in out_cd
-    assert "Other matches: 'tagged-1.test_wl'." in out_cd
+    assert "Navigating to first match: basic.test_wl\n" in out_cd
+    assert "Other matches:\n- tagged-1.test_wl\n" in out_cd
     assert out_cd.strip().splitlines()[-1] == basic_wl_dir
 
 
@@ -153,9 +154,16 @@ ramble:
     sweep1_dir = os.path.abspath(os.path.join(ws.experiment_dir, "basic", "test_wl", "sweep_1"))
     out_sweep = cd("sweep_*")
     assert "Matched 8 experiments" in out_sweep
-    assert "navigating to first match 'basic.test_wl.sweep_1'" in out_sweep
-    assert "Other matches:" in out_sweep
-    assert "(+2 more)." in out_sweep
+    assert "Navigating to first match: basic.test_wl.sweep_1\n" in out_sweep
+    assert (
+        "Other matches:\n"
+        "- basic.test_wl.sweep_2\n"
+        "- basic.test_wl.sweep_3\n"
+        "- basic.test_wl.sweep_4\n"
+        "- basic.test_wl.sweep_5\n"
+        "- basic.test_wl.sweep_6\n"
+        "... (+2 more)\n"
+    ) in out_sweep
     assert out_sweep.strip().splitlines()[-1] == sweep1_dir
 
     spack_env_dir = os.path.abspath(os.path.join(ws.software_dir, "spack", "shared_env"))
@@ -165,8 +173,8 @@ ramble:
 
     out_sw = cd("-s")
     assert "Matched 2 software environments" in out_sw
-    assert "navigating to first match 'spack/shared_env'" in out_sw
-    assert "Other matches: 'pip/shared_env'." in out_sw
+    assert "Navigating to first match: spack/shared_env\n" in out_sw
+    assert "Other matches:\n- pip/shared_env\n" in out_sw
     assert out_sw.strip().splitlines()[-1] == spack_env_dir
 
     assert cd("-s", "-e", "pip_run").strip() == pip_env_dir

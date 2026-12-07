@@ -242,7 +242,7 @@ _ramble_shell_wrapper() {
                 command ramble "$@"
             else
                 unset _rmb_cd_help
-                _cd_dir="$(_RAMBLE_CD_WRAPPER=1 command ramble "$@")"
+                _cd_dir="$(export _RAMBLE_CD_WRAPPER=1; command ramble "$@")"
                 _rs=$?
                 if [ $_rs -eq 0 ] && [ -n "$_cd_dir" ]; then
                     cd "$_cd_dir" || { _rs=$?; unset _cd_dir; return $_rs; }
