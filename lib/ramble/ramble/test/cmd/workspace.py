@@ -3964,6 +3964,78 @@ def test_workspace_config_simplify_includes(workspace_name, tmpdir, capsys):
         assert "No variables were changed" in output
 
 
+def test_workspace_config_simplify_variables_multiple_scopes(make_workspace_from_config):
+    test_config = """
+ramble:
+  variables:
+    mpi_command: 'mpirun -n {n_ranks}'
+    batch_submit: 'batch_submit {execute_experiment}'
+    n_ranks: '1'
+    n_nodes: '1'
+    unused_ws_var: 'ws_val'
+  applications:
+    basic:
+      variables:
+        unused_app1_var: 'app1_val'
+      workloads:
+        test_wl:
+          variables:
+            unused_wl1_var: 'wl1_val'
+          experiments:
+            exp1:
+              variables:
+                unused_exp1_var: 'exp1_val'
+            exp2:
+              variables:
+                unused_exp2_var: 'exp2_val'
+        test_wl2:
+          variables:
+            unused_wl2_var: 'wl2_val'
+          experiments:
+            exp3:
+              variables:
+                unused_exp3_var: 'exp3_val'
+    basic-inherited:
+      variables:
+        unused_app2_var: 'app2_val'
+      workloads:
+        test_wl:
+          variables:
+            unused_wl3_var: 'wl3_val'
+          experiments:
+            exp4:
+              variables:
+                unused_exp4_var: 'exp4_val'
+"""
+    ws, ws_name = make_workspace_from_config(test_config)
+    global_args = ["-w", ws_name]
+
+    workspace("config", "--simplify-variables", global_args=global_args)
+
+    with open(ws.config_file_path, encoding="utf-8") as f:
+        data = f.read()
+
+    for unused_var in (
+        "unused_ws_var",
+        "unused_app1_var",
+        "unused_app2_var",
+        "unused_wl1_var",
+        "unused_wl2_var",
+        "unused_wl3_var",
+        "unused_exp1_var",
+        "unused_exp2_var",
+        "unused_exp3_var",
+        "unused_exp4_var",
+    ):
+        assert unused_var not in data
+
+    assert "mpi_command" in data
+    assert "n_ranks" in data
+
+    output = workspace("config", "--simplify-variables", global_args=global_args)
+    assert "No variables were changed" in output
+
+
 def test_workspace_experiment_logs(workspace_name):
     global_args = ["-w", workspace_name]
 
