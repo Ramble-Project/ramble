@@ -14,7 +14,7 @@ import ramble.variants
 import ramble.workspace
 from ramble.appkit import ExecutableApplication
 from ramble.definitions.versions import ObjectVersion
-from ramble.error import DirectiveError, ObjectValidationError
+from ramble.error import ObjectValidationError
 from ramble.main import RambleCommand
 
 pytestmark = pytest.mark.usefixtures(
@@ -29,13 +29,19 @@ config = RambleCommand("config")
 workspace = RambleCommand("workspace")
 
 
-def test_only_one_preferred_version_allowed():
+def test_multiple_preferred_versions_select_highest():
     app_inst = ExecutableApplication("/not/a/path")
 
     app_inst.preferred_version = ObjectVersion(version_number="1.0", preferred=True)
+    app_inst.version("1.1", preferred=True)
+    app_inst.version("0.9", preferred=True)
+    app_inst.version("2.0")
 
-    with pytest.raises(DirectiveError, match="Only one version can be marked preferred."):
-        app_inst.version("1.1", preferred=True)
+    assert str(app_inst.preferred_version) == "1.1"
+    assert app_inst.known_versions["1.0"].preferred is True
+    assert app_inst.known_versions["1.1"].preferred is True
+    assert app_inst.known_versions["0.9"].preferred is True
+    assert app_inst.known_versions["2.0"].preferred is False
 
 
 @pytest.mark.parametrize(

@@ -293,7 +293,7 @@ def test_subclass_directive_evaluation_when_parent_already_evaluated():
 
 
 def test_subclass_preferred_version_override():
-    """Verify that a subclass can override the parent's preferred version."""
+    """Verify highest preferred version selection across inheritance."""
 
     class ParentVerApp(ExecutableApplication):
         name = "parent_ver_app"
@@ -308,15 +308,137 @@ def test_subclass_preferred_version_override():
     assert str(ParentVerApp.preferred_version.version) == "1.0"
     assert str(ChildVerApp.preferred_version.version) == "2.0"
 
-    with pytest.raises(DirectiveError, match="already has a preferred version"):
+    # Adding a lower preferred version in a subclass keeps the parent's higher preferred version
+    class OlderChildVerApp(ChildVerApp):
+        name = "older_child_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("1.5", preferred=True)
 
-        class ConflictVerApp(ExecutableApplication):
-            name = "conflict_ver_app"
-            __module__ = "ramble.app"
-            ramble.language.shared_language.version("1.0", preferred=True)
-            ramble.language.shared_language.version("2.0", preferred=True)
+    assert str(OlderChildVerApp.preferred_version) == "2.0"
 
-        _ = ConflictVerApp.preferred_version
+    # Explicitly un-preferring the higher version allows selecting an older preferred version
+    class DowngradedChildVerApp(ChildVerApp):
+        name = "downgraded_child_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("2.0", preferred=False)
+        ramble.language.shared_language.version("1.5", preferred=True)
+
+    assert str(DowngradedChildVerApp.preferred_version) == "1.5"
+    assert str(ChildVerApp.preferred_version) == "2.0"
+
+
+def test_multiple_preferred_versions_highest_wins():
+    """Multiple preferred versions are allowed and the highest PEP 440 version wins."""
+
+    class AscendingVerApp(ExecutableApplication):
+        name = "ascending_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("1.0", preferred=True)
+        ramble.language.shared_language.version("2.0", preferred=True)
+
+    assert str(AscendingVerApp.preferred_version) == "2.0"
+    assert AscendingVerApp.known_versions["1.0"].preferred is True
+    assert AscendingVerApp.known_versions["2.0"].preferred is True
+
+    class DescendingVerApp(ExecutableApplication):
+        name = "descending_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("3.0")
+        ramble.language.shared_language.version("2.0", preferred=True)
+        ramble.language.shared_language.version("2.0a1", preferred=True)
+        ramble.language.shared_language.version("1.0", preferred=True)
+
+    assert str(DescendingVerApp.preferred_version) == "2.0"
+
+    class NonStandardVerApp(ExecutableApplication):
+        name = "nonstandard_ver_app"
+        __module__ = "ramble.app"
+
+        @staticmethod
+        def version_to_pep440(version_str):
+            return version_str.replace("_", ".")
+
+        @staticmethod
+        def pep440_to_version(version_str):
+            return version_str.replace(".", "_")
+
+        ramble.language.shared_language.version("1_03")
+        ramble.language.shared_language.version("1_01", preferred=True)
+        ramble.language.shared_language.version("1_02", preferred=True)
+
+    assert str(NonStandardVerApp.preferred_version) == "1_02"
+
+    class EquivalentVerApp(ExecutableApplication):
+        name = "equivalent_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("1.0", preferred=True)
+        ramble.language.shared_language.version("1.0.0", preferred=True)
+
+    assert str(EquivalentVerApp.preferred_version) == "1.0.0"
+
+    class NoPreferredVerApp(ExecutableApplication):
+        name = "no_preferred_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("1.0")
+        ramble.language.shared_language.version("2.0")
+
+    assert NoPreferredVerApp.preferred_version is None
+
+
+def test_runtime_version_highest_preferred():
+    """Runtime obj.version(..., preferred=True) follows highest-wins without mutating the class."""
+
+    class BaseRuntimeVerApp(ExecutableApplication):
+        name = "base_runtime_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("1.0", preferred=True)
+
+    inst = BaseRuntimeVerApp("/not/a/path")
+    inst.version("2.0", preferred=True)
+    assert str(BaseRuntimeVerApp.preferred_version) == "1.0"
+    assert str(inst.preferred_version) == "2.0"
+
+    inst.version("1.5", preferred=True)
+    assert str(inst.preferred_version) == "2.0"
+
+    inst.version("3.0", preferred=True)
+    assert str(inst.preferred_version) == "3.0"
+    assert str(BaseRuntimeVerApp.preferred_version) == "1.0"
+
+
+def test_preferred_version_setter_isolation_and_string_keys():
+    """Setting preferred_version on an instance must not mutate class-owned
+    ObjectVersion objects and must store string keys in known_versions.
+    """
+    from packaging.version import Version as Pep440Version
+
+    from ramble.definitions.versions import ObjectVersion
+
+    class SetterVerApp(ExecutableApplication):
+        name = "setter_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("1.0", preferred=True)
+        ramble.language.shared_language.version("2.0")
+
+    inst = SetterVerApp("/not/a/path")
+    inst.preferred_version = inst.known_versions["2.0"]
+
+    assert [k for k, v in SetterVerApp.known_versions.items() if v.preferred] == ["1.0"]
+    assert [k for k, v in inst.known_versions.items() if v.preferred] == ["2.0"]
+
+    inst2 = SetterVerApp("/not/a/path")
+    inst2.preferred_version = ObjectVersion(version=Pep440Version("1.0"))
+    assert all(isinstance(k, str) for k in inst2.known_versions)
+    assert sorted(inst2.known_versions) == ["1.0", "2.0"]
+    assert [k for k, v in inst2.known_versions.items() if v.preferred] == ["1.0"]
+
+    inst2.preferred_version = None
+    assert inst2.preferred_version is None
+    assert str(SetterVerApp.preferred_version) == "1.0"
+
+    SetterVerApp.preferred_version = ObjectVersion(version=Pep440Version("2.0"))
+    assert all(isinstance(k, str) for k in SetterVerApp.known_versions)
+    assert [k for k, v in SetterVerApp.known_versions.items() if v.preferred] == ["2.0"]
 
 
 def test_class_level_attribute_preservation():
@@ -701,15 +823,15 @@ def test_partial_evaluation_rollback_on_exception():
         name = "broken_app"
         __module__ = "ramble.app"
         ramble.language.shared_language.version("1.0", preferred=True)
-        ramble.language.shared_language.version("2.0", preferred=True)
+        ramble.language.shared_language.version("not_a_valid_version")
 
-    with pytest.raises(DirectiveError, match="already has a preferred version"):
+    with pytest.raises(DirectiveError, match="valid PEP 440 version"):
         _ = BrokenApp.known_versions
 
     assert BrokenApp.__dict__.get("_known_versions", _UNSET) is _UNSET
 
     # Second access should raise the same DirectiveError rather than returning partial state
-    with pytest.raises(DirectiveError, match="already has a preferred version"):
+    with pytest.raises(DirectiveError, match="valid PEP 440 version"):
         _ = BrokenApp.known_versions
 
 

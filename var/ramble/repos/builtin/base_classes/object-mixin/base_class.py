@@ -93,34 +93,15 @@ class ObjectMixin(metaclass=SharedMeta):
 
     @property
     def preferred_version(self) -> Optional[ObjectVersion]:
-        for ver in getattr(self, "known_versions", {}).values():
-            if getattr(ver, "preferred", False):
-                return ver
-        return None
+        from ramble.language.language_base import get_preferred_version
+
+        return get_preferred_version(self)
 
     @preferred_version.setter
     def preferred_version(self, value: Optional[Any]):
-        if not hasattr(self, "known_versions"):
-            return
-        from ramble.language.language_base import (
-            ensure_instance_directive_copy,
-        )
+        from ramble.language.language_base import set_preferred_version
 
-        ensure_instance_directive_copy(self, "known_versions")
-        for ver in self.known_versions.values():
-            if hasattr(ver, "preferred"):
-                ver.preferred = False
-        if value is not None:
-            try:
-                value.preferred = True
-            except (AttributeError, TypeError):
-                pass
-            ver_key = (
-                getattr(value, "version_number", None)
-                or getattr(value, "version", None)
-                or str(value)
-            )
-            self.known_versions[ver_key] = value
+        set_preferred_version(self, value)
 
     def _copy_evaluated_directives(self, target):
         """Copy instance-modified directive dictionaries from self to target."""

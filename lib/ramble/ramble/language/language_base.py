@@ -67,6 +67,44 @@ def ensure_instance_directive_copy(obj: Any, dict_name: str) -> None:
         obj.__dict__[dict_name] = _copy_directive_value(getattr(obj, dict_name))
 
 
+def get_preferred_version(obj: Any) -> Optional[Any]:
+    """Return the highest preferred version from ``obj.known_versions``, or ``None``."""
+    best = None
+    for ver in getattr(obj, "known_versions", {}).values():
+        if getattr(ver, "preferred", False):
+            if best is None or ver.version >= best.version:
+                best = ver
+    return best
+
+
+def set_preferred_version(obj: Any, value: Optional[Any]) -> None:
+    """Set the preferred version in ``obj.known_versions``."""
+    if not hasattr(obj, "known_versions"):
+        return
+    is_instance = not isinstance(obj, type)
+    if is_instance:
+        ensure_instance_directive_copy(obj, "known_versions")
+    for ver in obj.known_versions.values():
+        if hasattr(ver, "preferred"):
+            ver.preferred = False
+    if value is not None:
+        if is_instance:
+            # Avoid mutating a class-owned version object passed directly
+            # (e.g. inst.preferred_version = inst.known_versions["2.0"]).
+            cls_versions = getattr(type(obj), "known_versions", {})
+            if any(ver is value for ver in cls_versions.values()):
+                value = value.copy() if hasattr(value, "copy") else copy.copy(value)
+        try:
+            value.preferred = True
+        except (AttributeError, TypeError):
+            pass
+        ver_key = getattr(value, "version_num", None) or getattr(value, "version_number", None)
+        if not ver_key:
+            ver_attr = getattr(value, "version", None)
+            ver_key = str(ver_attr) if ver_attr is not None else str(value)
+        obj.known_versions[str(ver_key)] = value
+
+
 class DirectiveDictDescriptor:
     """A descriptor that lazily executes directives on first access."""
 
@@ -232,13 +270,6 @@ class DirectiveMeta(abc.ABCMeta):
 
         attr_dict["_class_directive_values"] = class_directive_values
 
-        defining_id = object()
-        for _, directive in DirectiveMeta._directives_to_be_executed:
-            try:
-                directive._defining_class = defining_id
-            except (AttributeError, TypeError):
-                pass
-
         merged.extend(DirectiveMeta._directives_to_be_executed)
         DirectiveMeta._directives_to_be_executed.clear()
 
@@ -306,29 +337,11 @@ class DirectiveMeta(abc.ABCMeta):
 
     @property
     def preferred_version(cls: "DirectiveMeta") -> Optional[Any]:
-        for ver in getattr(cls, "known_versions", {}).values():
-            if getattr(ver, "preferred", False):
-                return ver
-        return None
+        return get_preferred_version(cls)
 
     @preferred_version.setter
     def preferred_version(cls: "DirectiveMeta", value: Optional[Any]) -> None:
-        if not hasattr(cls, "known_versions"):
-            return
-        for ver in cls.known_versions.values():
-            if hasattr(ver, "preferred"):
-                ver.preferred = False
-        if value is not None:
-            try:
-                value.preferred = True
-            except (AttributeError, TypeError):
-                pass
-            ver_key = (
-                getattr(value, "version_number", None)
-                or getattr(value, "version", None)
-                or str(value)
-            )
-            cls.known_versions[ver_key] = value
+        set_preferred_version(cls, value)
 
     @staticmethod
     def _get_execution_plan(target_dict: str) -> Tuple[List[str], List[str]]:
