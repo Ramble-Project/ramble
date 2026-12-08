@@ -1569,10 +1569,14 @@ def workspace_edit(args, unknown_args):
         for f in edit_files:
             print(f)
     else:
+        remainder_args = list(args.editor_args or [])
+        if remainder_args and remainder_args[0] == "--":
+            remainder_args = remainder_args[1:]
+        extra_args = list(unknown_args or []) + remainder_args
+        if extra_args:
+            logger.debug(f"Passing {extra_args} to editor...")
+        edit_files += extra_args
         try:
-            if unknown_args:
-                logger.debug(f"Passing {unknown_args} to editor...")
-            edit_files += unknown_args or []
             editor(*edit_files)
         except (TypeError, OSError):
             logger.die("No valid editor was found.")
