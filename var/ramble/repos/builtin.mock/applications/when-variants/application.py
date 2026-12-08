@@ -24,6 +24,7 @@ class WhenVariants(ExecutableApplication):
             "echo 'WM test: {wm_var_test}'",
             "echo 'MOD test: {mod_var_test}'",
             "echo 'Test when workload variable {test_when_var}'",
+            "echo 'Test when workload var {test_when_wl_var}'",
         ],
         use_mpi=False,
     )
@@ -117,6 +118,11 @@ class WhenVariants(ExecutableApplication):
             "test_when_var",
             default="is_defined",
             description="Test workload constrained variable definition",
+        )
+        workload_variable(
+            "test_when_wl_var",
+            default="is_defined",
+            description="Test workload variable from when condition",
         )
 
     with default_args(when=["package_manager_family=spack", "+inc_zlib"]):

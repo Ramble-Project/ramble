@@ -313,7 +313,7 @@ def workload_variable(
         when_workload = ramble.language.language_helpers.workload_name_from_when(when_list)
 
         single_workload = workload
-        if when_workload and not any([workload, workloads, workload_group, workload_defaults]):
+        if when_workload and not (workload or workloads or workload_group or workload_defaults):
             single_workload = when_workload
 
         # Always apply passes workload/workloads
