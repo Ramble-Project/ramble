@@ -27,7 +27,6 @@ import warnings
 import jsonschema
 import ruamel
 
-import llnl.util.lang
 import llnl.util.tty.colify
 
 import ramble.cmd
@@ -447,11 +446,6 @@ def make_argument_parser(**kwargs):
         action="store_true",
         help="run without any workspaces activated (see ramble workspace)",
     )
-    parser.add_argument(
-        "--use-workspace-repo",
-        action="store_true",
-        help="when running in a workspace, use its application repository",
-    )
 
     parser.add_argument(
         "--resolve-variables-in-subprocesses",
@@ -501,10 +495,6 @@ def make_argument_parser(**kwargs):
             help=f"use mock {print_name} instead of real ones",
         )
 
-    # TODO (dwj): Do we need this?
-    # parser.add_argument(
-    #   # '-b', '--bootstrap', action='store_true',
-    #   # help="use bootstrap configuration (bootstrap store, config, externals)")
     parser.add_argument(
         "-p",
         "--profile",
@@ -998,20 +988,14 @@ def _main(argv=None):
     cmd_name = args.command[0]
     cmd_name, args.command = resolve_alias(cmd_name, args.command)
 
-    # set up a bootstrap context, if asked.
-    # bootstrap context needs to include parsing the command, b/c things
-    # like `ConstraintAction` and `ConfigSetAction` happen at parse time.
-    bootstrap_context = llnl.util.lang.nullcontext()
+    suppress_warnings = ramble.config.get("config:suppress_warnings")
+    aggregate_warnings = suppress_warnings or ramble.config.get("config:aggregate_warnings")
+    logger.aggregate_warnings(on=aggregate_warnings)
+    err = finish_parse_and_run(parser, cmd_name, args, workspace_format_error)
 
-    with bootstrap_context:
-        suppress_warnings = ramble.config.get("config:suppress_warnings")
-        aggregate_warnings = suppress_warnings or ramble.config.get("config:aggregate_warnings")
-        logger.aggregate_warnings(on=aggregate_warnings)
-        err = finish_parse_and_run(parser, cmd_name, args, workspace_format_error)
-
-        if not suppress_warnings:
-            logger.all_warnings()
-        return err
+    if not suppress_warnings:
+        logger.all_warnings()
+    return err
 
 
 def finish_parse_and_run(parser, cmd_name, main_args, workspace_format_error):

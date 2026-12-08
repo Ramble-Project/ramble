@@ -39,7 +39,6 @@ from ramble.util.editor import editor
 from ramble.util.format import when_order
 from ramble.util.logger import logger
 
-import spack.util.environment
 from spack.util import string
 
 description = "manage experiment workspaces"
@@ -226,10 +225,9 @@ def workspace_activate(args):
     # We only support one active workspace at a time, so deactivate the current one.
     if ramble.workspace.active_workspace() is None:
         cmds = ""
-        env_mods = spack.util.environment.EnvironmentModifications()
     else:
         cmds = ramble.workspace.shell.deactivate_header(shell=args.shell)
-        env_mods = ramble.workspace.shell.deactivate()
+        ramble.workspace.shell.deactivate()
 
     # Activate new workspace
     if active_workspace is None:
@@ -242,8 +240,7 @@ def workspace_activate(args):
         filter_group=args.filter_group,
         invalidate_workspace_cache=created and not args.dir,
     )
-    env_mods.extend(ramble.workspace.shell.activate(ws=active_workspace))
-    cmds += env_mods.shell_modifications(args.shell)
+    ramble.workspace.shell.activate(ws=active_workspace)
     if created:
         ws_loc = active_workspace.root if args.dir else workspace_name_or_dir
         logger.info(f"Created and activated workspace in {ws_loc}", stream=sys.stderr)
@@ -304,8 +301,7 @@ def workspace_deactivate(args):
             logger.die("No workspace is currently active.")
 
     cmds = ramble.workspace.shell.deactivate_header(args.shell)
-    env_mods = ramble.workspace.shell.deactivate()
-    cmds += env_mods.shell_modifications(args.shell)
+    ramble.workspace.shell.deactivate()
     sys.stdout.write(cmds)
 
 

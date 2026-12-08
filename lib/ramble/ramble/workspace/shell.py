@@ -10,8 +10,6 @@ import os
 import ramble.workspace
 from ramble.util.colors import colorize
 
-from spack.util.environment import EnvironmentModifications
-
 
 def activate_header(ws, shell, prompt=None, filter_group=None, invalidate_workspace_cache=False):
     # Construct the commands to run
@@ -106,47 +104,18 @@ def deactivate_header(shell):
 
 
 def activate(ws):
-    """
-    Activate a workspace and return environment modifications.
+    """Activate a workspace.
 
-    To activate a workspace, we add its configuration scope to the
-    existing Ramble configuration, and set it as the active workspace.
+    Adds the workspace's configuration scope to the existing Ramble
+    configuration and sets it as the active workspace.
 
     Arguments:
         ws (ramble.workspace.Workspace): the workspace to activate
-
-    Returns:
-        spack.util.environment.EnvironmentModifications: Environment variable
-        modifications to activate the workspace.
     """
     ramble.workspace.activate(ws)
 
-    env_mods = EnvironmentModifications()
-
-    #
-    # NOTE in the fish-shell: Path variables are a special kind of variable
-    # used to support colon-delimited path lists including PATH, CDPATH,
-    # MANPATH, PYTHONPATH, etc. All variables that end in PATH (case-sensitive)
-    # become PATH variables.
-    #
-
-    return env_mods
-
 
 def deactivate():
-    """
-    Deactivate the currently active workspace and return environment modifications.
-
-    Returns:
-        spack.util.environment.EnvironmentModifications: Environment variable
-        modifications to deactivate the workspace.
-    """
-    env_mods = EnvironmentModifications()
-    active = ramble.workspace.active_workspace()
-
-    if active is None:
-        return env_mods
-
-    ramble.workspace.deactivate()
-
-    return env_mods
+    """Deactivate the currently active workspace, if any."""
+    if ramble.workspace.active_workspace() is not None:
+        ramble.workspace.deactivate()
