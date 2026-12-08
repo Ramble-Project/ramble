@@ -105,7 +105,7 @@ class Gromacs(ExecutableApplication):
             msg="The cufftmp variant requires external MPI (+mpi)",
         )
         conflict(
-            "application_version@:2021",
+            "application_version@:2021.99",
             msg="cuFFTMp support requires GROMACS 2022 or newer",
         )
 
@@ -123,7 +123,7 @@ class Gromacs(ExecutableApplication):
             msg="GROMACS NVSHMEM support conflicts with cuFFTMp (+cufftmp)",
         )
         conflict(
-            "application_version@:2023",
+            "application_version@:2023.99",
             msg="NVSHMEM support requires GROMACS 2024 or newer",
         )
 
@@ -974,7 +974,7 @@ class Gromacs(ExecutableApplication):
         Filtering it here avoids exporting it for Reaction-Field (`type: rf`)
         runs of `water_gmx50` and `water_bare`.
         """
-        env_vars = super().selected_environment_variables
+        env_vars = super().selected_environment_variables.copy()
         if (
             "GMX_GPU_PME_DECOMPOSITION" in env_vars
             and getattr(self, "expander", None) is not None
