@@ -415,3 +415,32 @@ def test_repo_path_variant_lookup_with_fast_object_checker(mutable_mock_apps_rep
 
     app = mutable_mock_apps_repo.get("basic_inherited")
     assert app.name == "basic-inherited"
+
+
+def test_single_repos_finder_on_meta_path():
+    finders = [f for f in sys.meta_path if isinstance(f, ramble.repository.ReposFinder)]
+    assert len(finders) == 1
+    assert len(ramble.repository._ABBREV_TO_OBJECT_TYPE) == len(ramble.repository.ObjectTypes)
+
+
+def test_repos_finder_dispatch_and_reload_guard(mutable_mock_apps_repo):
+    finder = ramble.repository.ReposFinder()
+
+    ns_spec = finder.find_spec("ramble.app", None)
+    assert isinstance(ns_spec.loader, ramble.repository.RambleNamespaceLoader)
+
+    repo_spec = finder.find_spec("ramble.app.builtin.mock", None)
+    assert isinstance(repo_spec.loader, ramble.repository.RambleNamespaceLoader)
+
+    obj_spec = finder.find_spec("ramble.app.builtin.mock.basic", None)
+    assert isinstance(obj_spec.loader, ramble.repository.RepoLoader)
+    assert isinstance(
+        finder.compute_loader("ramble.app.builtin.mock.basic"),
+        ramble.repository.RepoLoader,
+    )
+
+    pkg_spec = finder.find_spec("ramble.pkg_man", None)
+    assert isinstance(pkg_spec.loader, ramble.repository.RambleNamespaceLoader)
+
+    with pytest.raises(RuntimeError, match="cannot reload module"):
+        finder.find_spec("ramble.app.builtin.mock.basic", None, target=object())

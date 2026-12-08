@@ -1241,36 +1241,51 @@ class RambleNamespaceLoader:
         module.__loader__ = self
 
 
-class ReposFinder:
-    """MetaPathFinder class that loads a Python module corresponding to an object
+_ABBREV_TO_OBJECT_TYPE = {info["abbrev"]: obj_type for obj_type, info in type_definitions.items()}
 
-    Return a loader based on the inspection of the current global repository list.
+
+class ReposFinder:
+    """MetaPathFinder class that loads a Python module corresponding to an object.
+
+    Return a loader based on the inspection of the current global repository list,
+    dispatching to the matching object type by its namespace prefix (``ramble.<abbrev>``).
     """
 
-    def __init__(self, object_type=default_type):
-        self.object_type = object_type
+    @staticmethod
+    def _object_type_for_module(fullname):
+        prefix = f"{global_namespace}."
+        if not fullname.startswith(prefix):
+            return None
+        abbrev = fullname[len(prefix) :].partition(".")[0]
+        return _ABBREV_TO_OBJECT_TYPE.get(abbrev)
 
     def find_spec(self, fullname, python_path, target=None):
+        object_type = self._object_type_for_module(fullname)
+        if object_type is None:
+            return None
+
         # "target" is not None only when calling importlib.reload()
         if target is not None:
             raise RuntimeError(f'cannot reload module "{fullname}"')
 
-        # Preferred API from https://peps.python.org/pep-0451/
-        if not fullname.startswith("ramble."):
-            return None
-
-        loader = self.compute_loader(fullname)
+        loader = self.compute_loader(fullname, object_type=object_type)
         if loader is None:
             return None
         return importlib.util.spec_from_loader(fullname, loader)
 
-    def compute_loader(self, fullname):
+    def compute_loader(self, fullname, object_type=None):
+        if object_type is None:
+            object_type = self._object_type_for_module(fullname)
+            if object_type is None:
+                return None
+
         # namespaces are added to repo, and object modules are leaves.
         namespace, _, module_name = fullname.rpartition(".")
+        repo_path = paths[object_type]
 
         # If it's a module in some repo, or if it is the repo's
         # namespace, let the repo handle it.
-        for repo in paths[self.object_type].repos:
+        for repo in repo_path.repos:
             # We are using the namespace of the repo and the repo contains the object
             if namespace == repo.full_namespace:
                 # With 2 nested conditionals we can call "repo.real_name" only once
@@ -1284,16 +1299,14 @@ class ReposFinder:
 
         # No repo provides the namespace, but it is a valid prefix of
         # something in the RepoPath.
-        if paths[self.object_type].by_namespace.is_prefix(fullname):
+        if repo_path.by_namespace.is_prefix(fullname):
             return RambleNamespaceLoader()
 
         return None
 
 
-# Add the finders to sys.meta_path
-for obj in ObjectTypes:
-    obj_finder = ReposFinder(object_type=obj)
-    sys.meta_path.append(obj_finder)
+# Add a single unified finder to sys.meta_path
+sys.meta_path.append(ReposFinder())
 
 
 class RepoError(ramble.error.RambleError):
