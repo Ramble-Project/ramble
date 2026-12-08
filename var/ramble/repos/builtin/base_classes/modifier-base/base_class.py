@@ -452,9 +452,9 @@ class ModifierBase(ObjectMixin, metaclass=DirectiveMeta):
         if kill_timeout > 0:
             lines.extend(
                 [
-                    '    if ps -p "$_pid" > /dev/null 2>&1; then',
+                    f'    if {kill_cmd} -0 "$_pid" 2>/dev/null; then',
                     f"        sleep {kill_timeout}",
-                    '        if ps -p "$_pid" > /dev/null 2>&1; then',
+                    f'        if {kill_cmd} -0 "$_pid" 2>/dev/null; then',
                 ]
             )
             lines.extend(_send_signal("KILL", "            "))
