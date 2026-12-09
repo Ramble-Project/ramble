@@ -2948,7 +2948,10 @@ cd "{experiment_run_dir}"
                 "state_hash": ramble.util.hashing.hash_json(dir_state),
             }
         if os.path.isfile(target_path):
-            st = os.stat(target_path)
+            try:
+                st = os.stat(target_path)
+            except OSError:
+                return None
             return {
                 "type": "file",
                 "size": st.st_size,
@@ -2978,18 +2981,21 @@ cd "{experiment_run_dir}"
         state = self._staged_input_state(target_path)
         if state is None:
             return
-        cache = self._get_input_cache()
-        cache[input_path] = {
-            "url": url,
-            "digest": digest,
-            "expand": bool(expand),
-            "extension": extension,
-            "target_path": target_path,
-            "state": state,
-        }
         fs.mkdirp(os.path.dirname(self.input_cache_path))
-        with fs.write_tmp_and_move(self.input_cache_path) as f:
-            json_util.dump(cache, f)
+        lock = lk.Lock(self.input_cache_path + ".lock")
+        with lk.WriteTransaction(lock):
+            self._input_cache = None
+            cache = self._get_input_cache()
+            cache[input_path] = {
+                "url": url,
+                "digest": digest,
+                "expand": bool(expand),
+                "extension": extension,
+                "target_path": target_path,
+                "state": state,
+            }
+            with fs.write_tmp_and_move(self.input_cache_path) as f:
+                json_util.dump(cache, f)
 
 
 def read(name):

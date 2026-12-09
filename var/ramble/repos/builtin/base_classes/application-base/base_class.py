@@ -3116,7 +3116,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
 
                             target_path = (
                                 input_path
-                                if os.path.exists(input_path)
+                                if input_conf["expand"]
                                 else stage.archive_file
                             )
                             workspace.update_input_cache(
