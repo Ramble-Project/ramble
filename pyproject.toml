@@ -8,7 +8,7 @@ description = "A multi-platform experimentation framework written in python."
 readme = "README.md"
 requires-python = ">=3.6"
 license = "Apache-2.0 OR MIT"
-license-files = ["LICENSE-APACHE", "LICENSE-MIT"]
+license-files = ["COPYRIGHT", "LICENSE-APACHE", "LICENSE-MIT"]
 classifiers = [
     "Programming Language :: Python :: 3",
 ]
