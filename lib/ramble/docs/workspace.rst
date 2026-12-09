@@ -217,13 +217,22 @@ will activate a workspace until it is deactivated, while
 
 .. code-block:: console
 
-    $ ramble -D <path_to_workspace workspace ...
+    $ ramble -D <path_to_workspace> workspace ...
 
     or
 
     $ ramble -w <workspace_name> workspace ...
 
 will activate a workspace for the specific command.
+
+To create a workspace if it does not already exist and activate it in a single command (or simply activate it if it already exists), pass ``--create``:
+
+.. code-block:: console
+
+    $ ramble workspace activate --create <name_of_workspace>
+    $ ramble workspace activate --create -d <path_to_workspace>
+
+Unlike ``ramble workspace create -a``, which always expects to create a new workspace (and fails if a named workspace already exists), ``ramble workspace activate --create`` can be run repeatedly to ensure the workspace exists and is active, and supports activation options such as ``-p`` and ``--fg``.
 
 To indicate the activated workspace, an option ``-p`` can be supplied to the ``activate`` command.
 This updates the shell prompt to display the name of the currently active workspace.
@@ -240,11 +249,11 @@ at the desired configuration granularity.
     $ ramble config add 'config:enable_workspace_prompt:true'
 
 
-A filter group can also be persistently activated for a workspace session by passing the ``-fg`` / ``--filter-group`` flag to the ``activate`` command:
+A filter group can also be persistently activated for a workspace session by passing the ``--fg`` / ``--filter-group`` flag to the ``activate`` command:
 
 .. code-block:: console
 
-    $ ramble workspace activate <workspace_name> -fg small-scale
+    $ ramble workspace activate <workspace_name> --fg small-scale
 
 This will export the ``RAMBLE_ACTIVE_FILTER_GROUP`` environment variable to the shell, which will be used by subsequent workspace commands as the default filter group. Deactivating the workspace will unset this variable.
 
@@ -782,6 +791,7 @@ An archive can be automatically uploaded to a mirror using:
 
 When Ramble creates an archive, it will collect the following files:
   * All files in ``$workspace/configs``
+  * Shared files in ``$workspace/shared`` (excluding secrets unless ``--include-secrets`` is passed, and excluding ``bootstrapped_utilities`` unless ``--include-utilities`` is passed)
   * Generated files for each software environment. (i.e. Each ``spack.yaml`` for spack environments)
 
 For each experiment, the following are collected:

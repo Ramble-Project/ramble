@@ -1,4 +1,16 @@
-[![HPSF Emerging Project](https://raw.githubusercontent.com/hpsfoundation/tac/main/badges/HPSF_Project_Badge_Emerging.png)](https://hpsf.io/projects/ramble/)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="share/ramble/logo/ramble-logo-full-white.svg">
+    <source media="(prefers-color-scheme: light)" srcset="share/ramble/logo/ramble-logo-full-color.svg">
+    <img src="share/ramble/logo/ramble-logo-full-color.svg" alt="Ramble" width="260">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://hpsf.io/projects/ramble/">
+    <img src="https://raw.githubusercontent.com/hpsfoundation/tac/main/badges/HPSF_Project_Badge_Emerging.png" alt="HPSF Emerging Project">
+  </a>
+</p>
 
 Ramble is a multi-platform experimentation framework that increases exploration
 productivity and improves reproducibility. Ramble is capable of driving
@@ -39,6 +51,14 @@ Ramble’s python dependencies can be installed using the included requirements.
 e.g.
 
     pip install -r requirements.txt
+
+For offline or air-gapped environments, pre-download wheels on an
+internet-connected machine (`pip download -r requirements.txt -d ./ramble_wheelhouse`)
+and install them offline with
+`pip install --no-index --find-links=./ramble_wheelhouse -r requirements.txt`.
+See the [Offline and Air-Gapped Installation](https://ramble.readthedocs.io/en/latest/getting_started.html#offline-and-air-gapped-installation)
+section of the [Getting Started](./lib/ramble/docs/getting_started.rst) guide
+for cross-platform wheel download options and full instructions.
 
 We recommend Python >= 3.7 for Ramble, but a best effort attempt is made to
 support Python 3.6 as it is used by older operating systems.

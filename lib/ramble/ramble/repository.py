@@ -23,8 +23,6 @@ import sys
 import traceback
 import types
 
-from ruamel import yaml
-
 import llnl.util.filesystem as fs
 import llnl.util.lang
 from llnl.util.compat import Mapping
@@ -33,8 +31,8 @@ import ramble.caches
 import ramble.config
 import ramble.spec
 import ramble.util.imp
-import ramble.util.naming as nm
 import ramble.util.path
+import ramble.util.ramble_yaml as ryaml
 from ramble.object_types import (
     OBJECT_NAMES,
     ObjectTypes,
@@ -42,7 +40,7 @@ from ramble.object_types import (
     type_definitions,
     unified_config,
 )
-from ramble.util import json_util
+from ramble.util import json_util, naming
 from ramble.util.logger import logger
 
 global_namespace = "ramble"
@@ -322,7 +320,7 @@ class FastObjectChecker(Mapping):
             obj_dir = os.path.join(objects_path, obj_name)
 
             # Warn about invalid names that look like objects.
-            if not nm.valid_module_name(obj_name):
+            if not naming.valid_module_name(obj_name):
                 if not obj_name.startswith(".") and obj_name not in _ALL_ACCEPTED_CONFIGS:
                     logger.warn(
                         f"Skipping {object_type} "
@@ -411,13 +409,13 @@ class TagIndex(Mapping):
 
         # Remove the object from the list of objects, if present
         for obj_list in self._tag_dict.values():
-            if obj_name in obj_list:
-                obj_list.remove(obj_name)
+            obj_list[:] = [name for name in obj_list if name != obj.name]
 
         # Add it again under the appropriate tags
         for tag in getattr(obj, "tags", []):
             tag = tag.lower()
-            self._tag_dict[tag].append(obj.name)
+            if obj.name not in self._tag_dict[tag]:
+                self._tag_dict[tag].append(obj.name)
 
 
 class Indexer(metaclass=abc.ABCMeta):
@@ -526,7 +524,7 @@ class RepoIndex:
         """Determine which objects need an update, and update indexes."""
 
         # Filename of the provider index cache (we assume they're all json)
-        cache_filename = f"{name}/{self.namespace}-index.json"
+        cache_filename = f"{name}/{self.namespace}-{self.object_type.name}-index.json"
 
         # Compute which objects needs to be updated in the cache
         misc_cache = ramble.caches.misc_cache
@@ -567,7 +565,7 @@ class RepoPath:
 
     def __init__(self, *repos, object_type=default_type):
         self.repos = []
-        self.by_namespace = nm.NamespaceTrie()
+        self.by_namespace = naming.NamespaceTrie()
         self.object_abbrev = type_definitions[object_type]["abbrev"]
 
         self.base_namespace = f"{global_namespace}.{self.object_abbrev}"
@@ -699,6 +697,13 @@ class RepoPath:
             return self.by_namespace[fullspace]
 
         # If there's no namespace, search in the RepoPath.
+        # Prefer exact directory name matches across all repos before
+        # falling back to hyphen/underscore variants.
+        for repo in self.repos:
+            if repo.exists(name, exact=True):
+                logger.debug("Found repo (exact match)...")
+                return repo
+
         for repo in self.repos:
             if name in repo:
                 logger.debug("Found repo...")
@@ -718,18 +723,20 @@ class RepoPath:
         """Find a class for the spec's object and return the class object."""
         return self.repo_for_obj(obj_name).get_obj_class(obj_name)
 
-    def dirname_for_object_name(self, obj_name):
-        return self.repo_for_obj(obj_name).dirname_for_object_name(obj_name)
+    def dirname_for_object_name(self, obj_name, exact=False):
+        return self.repo_for_obj(obj_name).dirname_for_object_name(obj_name, exact=exact)
 
-    def filename_for_object_name(self, obj_name):
+    def filename_for_object_name(self, obj_name, exact=False):
+        if exact:
+            return self.repo_for_obj(obj_name).filename_for_object_name(obj_name, exact=True)
         return self.repo_for_obj(obj_name).filename_for_object_name(obj_name)
 
-    def exists(self, obj_name):
+    def exists(self, obj_name, exact=False):
         """Whether object with the give name exists in the path's repos.
 
         Note that virtual objects do not "exist".
         """
-        return any(repo.exists(obj_name) for repo in self.repos)
+        return any(repo.exists(obj_name, exact=exact) for repo in self.repos)
 
     def in_path(self, maybe_obj_path):
         """Whether the path belongs to any of the repos."""
@@ -877,13 +884,13 @@ class Repo:
         More ambiguous:
             foo_bar_baz -> foo_bar_baz, foo-bar-baz, foo_bar-baz, foo-bar_baz
         """
-        if import_name in self:
+        if self.exists(import_name, exact=True):
             return import_name
 
-        options = nm.possible_ramble_module_names(import_name)
+        options = naming.possible_ramble_module_names(import_name)
         options.remove(import_name)
         for name in options:
-            if name in self:
+            if self.exists(name, exact=True):
                 return name
         return None
 
@@ -891,7 +898,7 @@ class Repo:
         """Check for a YAML config file in this db's root directory."""
         try:
             with open(self.config_file, encoding="utf-8") as reponame_file:
-                yaml_data = yaml.safe_load(reponame_file)
+                yaml_data = ryaml.load(reponame_file)
 
                 if (
                     not yaml_data
@@ -949,11 +956,11 @@ class Repo:
         """Index of tags and which objects they're defined on."""
         return self.index["tags"]
 
-    def dirname_for_object_name(self, obj_name):
+    def dirname_for_object_name(self, obj_name, exact=False):
         """Get the directory name for a particular object.  This is the
         directory that contains its object.py file."""
         default_path = os.path.join(self.objects_path, obj_name)
-        if os.path.isdir(default_path):
+        if exact or os.path.isdir(default_path):
             return default_path
 
         if "_" in obj_name:
@@ -968,7 +975,7 @@ class Repo:
 
         return default_path
 
-    def filename_for_object_name(self, obj_name):
+    def filename_for_object_name(self, obj_name, exact=False):
         """Get the filename for the module we should load for a particular
         object.  objects for a Repo live in
         ``$root/<object_name>/<object_type>.py``
@@ -977,7 +984,10 @@ class Repo:
         object doesn't exist yet, so callers will need to ensure
         the object exists before importing.
         """
-        obj_dir = self.dirname_for_object_name(obj_name)
+        if exact:
+            obj_dir = self.dirname_for_object_name(obj_name, exact=True)
+        else:
+            obj_dir = self.dirname_for_object_name(obj_name)
         return os.path.join(obj_dir, self.object_file_name)
 
     def object_path(self, spec):
@@ -1007,17 +1017,30 @@ class Repo:
 
         return sorted(v)
 
-    def exists(self, obj_name):
+    def exists(self, obj_name, exact=False):
         """Whether a object with the supplied name exists."""
         if obj_name is None:
             return False
 
         # if the FastObjectChecker is already constructed, use it
         if self._fast_object_checker:
-            return obj_name in self._obj_checker
+            if obj_name in self._obj_checker:
+                return True
+            if exact:
+                return False
+            if "_" in obj_name and obj_name.replace("_", "-") in self._obj_checker:
+                return True
+            if "-" in obj_name and obj_name.replace("-", "_") in self._obj_checker:
+                return True
+            return False
 
         # if not, check for the object.py file
-        path = self.filename_for_object_name(obj_name)
+        if exact:
+            path = os.path.join(
+                self.dirname_for_object_name(obj_name, exact=True), self.object_file_name
+            )
+        else:
+            path = self.filename_for_object_name(obj_name)
         return os.path.exists(path)
 
     def last_mtime(self):
@@ -1076,7 +1099,7 @@ class Repo:
                 f"Invalid namespace for {self.namespace} repo: {namespace}"
             )
 
-        class_name = nm.mod_to_class(obj_name)
+        class_name = naming.mod_to_class(obj_name)
         logger.debug(f" Class name = {class_name}")
         module = self._get_obj_module(obj_name)
 
@@ -1217,36 +1240,51 @@ class RambleNamespaceLoader:
         module.__loader__ = self
 
 
-class ReposFinder:
-    """MetaPathFinder class that loads a Python module corresponding to an object
+_ABBREV_TO_OBJECT_TYPE = {info["abbrev"]: obj_type for obj_type, info in type_definitions.items()}
 
-    Return a loader based on the inspection of the current global repository list.
+
+class ReposFinder:
+    """MetaPathFinder class that loads a Python module corresponding to an object.
+
+    Return a loader based on the inspection of the current global repository list,
+    dispatching to the matching object type by its namespace prefix (``ramble.<abbrev>``).
     """
 
-    def __init__(self, object_type=default_type):
-        self.object_type = object_type
+    @staticmethod
+    def _object_type_for_module(fullname):
+        prefix = f"{global_namespace}."
+        if not fullname.startswith(prefix):
+            return None
+        abbrev = fullname[len(prefix) :].partition(".")[0]
+        return _ABBREV_TO_OBJECT_TYPE.get(abbrev)
 
     def find_spec(self, fullname, python_path, target=None):
+        object_type = self._object_type_for_module(fullname)
+        if object_type is None:
+            return None
+
         # "target" is not None only when calling importlib.reload()
         if target is not None:
             raise RuntimeError(f'cannot reload module "{fullname}"')
 
-        # Preferred API from https://peps.python.org/pep-0451/
-        if not fullname.startswith("ramble."):
-            return None
-
-        loader = self.compute_loader(fullname)
+        loader = self.compute_loader(fullname, object_type=object_type)
         if loader is None:
             return None
         return importlib.util.spec_from_loader(fullname, loader)
 
-    def compute_loader(self, fullname):
+    def compute_loader(self, fullname, object_type=None):
+        if object_type is None:
+            object_type = self._object_type_for_module(fullname)
+            if object_type is None:
+                return None
+
         # namespaces are added to repo, and object modules are leaves.
         namespace, _, module_name = fullname.rpartition(".")
+        repo_path = paths[object_type]
 
         # If it's a module in some repo, or if it is the repo's
         # namespace, let the repo handle it.
-        for repo in paths[self.object_type].repos:
+        for repo in repo_path.repos:
             # We are using the namespace of the repo and the repo contains the object
             if namespace == repo.full_namespace:
                 # With 2 nested conditionals we can call "repo.real_name" only once
@@ -1260,16 +1298,14 @@ class ReposFinder:
 
         # No repo provides the namespace, but it is a valid prefix of
         # something in the RepoPath.
-        if paths[self.object_type].by_namespace.is_prefix(fullname):
+        if repo_path.by_namespace.is_prefix(fullname):
             return RambleNamespaceLoader()
 
         return None
 
 
-# Add the finders to sys.meta_path
-for obj in ObjectTypes:
-    obj_finder = ReposFinder(object_type=obj)
-    sys.meta_path.append(obj_finder)
+# Add a single unified finder to sys.meta_path
+sys.meta_path.append(ReposFinder())
 
 
 class RepoError(ramble.error.RambleError):

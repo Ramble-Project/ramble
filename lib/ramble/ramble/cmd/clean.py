@@ -11,13 +11,10 @@ import argparse
 import os
 import shutil
 
-from llnl.util import tty
-
 import ramble.caches
+import ramble.util.ramble_yaml as ryaml
 from ramble.paths import lib_path, var_path
 from ramble.util.logger import logger
-
-import spack.util.spack_yaml as syaml
 
 description = "remove temporary files and/or downloaded archives"
 section = "cleanup"
@@ -96,7 +93,7 @@ def remove_reports_files():
     reports_path = ramble.reports.get_reports_path()
     if reports_path:
 
-        answer = tty.get_yes_or_no(
+        answer = logger.get_yes_or_no(
             f"Really remove all reports and images from {reports_path}?",
             default=False,
         )
@@ -108,7 +105,7 @@ def remove_reports_files():
 
             try:
                 with open(inventory_file, encoding="utf-8") as f:
-                    inventory = syaml.load(f)
+                    inventory = ryaml.load(f)
             except FileNotFoundError:
                 continue
 

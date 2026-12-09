@@ -1,0 +1,16 @@
+/* Copyright 2022-2026 The Ramble Authors
+ *
+ * Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+ * https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+ * <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
+ * option. This file may not be copied, modified, or distributed
+ * except according to those terms.
+ */
+
+/* Size the 4:3 stacked Ramble SVG logo cleanly in the RTD sidebar */
+.wy-side-nav-search > a img.logo {
+  height: 120px;
+  width: auto;
+  max-width: 100%;
+  padding: 0;
+}

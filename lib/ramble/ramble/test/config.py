@@ -65,13 +65,12 @@ ramble:
 
 
 def test_unhashable_yaml_keys_coverage():
-    import io
+    import ruamel.yaml.constructor
+    from ruamel.yaml.nodes import MappingNode, ScalarNode
 
-    from ruamel.yaml.nodes import MappingNode
+    import ramble.util.ramble_yaml as ryaml
 
-    import ramble.config
-
-    loader = ramble.config._RambleLineLoader(io.StringIO())
+    loader = ryaml.OrderedLineLoader()
 
     # Mock construct_object to return custom keys dynamically with caching
     mock_keys = []
@@ -87,12 +86,6 @@ def test_unhashable_yaml_keys_coverage():
         def _yaml_set_kv_line_col(self, *args, **kwargs):
             pass
 
-        def __setitem__(self, key, value):
-            pass
-
-    from ruamel.yaml.nodes import ScalarNode
-
-    # Mock node having a start_mark for constructor warnings
     class MockMark:
         name = "test"
         line = 0
@@ -103,28 +96,16 @@ def test_unhashable_yaml_keys_coverage():
     node = MappingNode(tag="tag:yaml.org,2002:map", value=[(dummy, dummy)])
     node.start_mark = MockMark()
 
-    # 1. Key is a list containing unhashable dicts
-    # (exercising the inner nested try-except TypeError block)
-    mock_keys.append([{"a": 1}])
-    loader.construct_mapping(node, MockMap())
-
-    # 2. Key is a mapping (exercising the outer else block)
-    dummy2 = ScalarNode(tag="tag:yaml.org,2002:str", value="dummy2")
-    dummy2.start_mark = MockMark()
-    node2 = MappingNode(tag="tag:yaml.org,2002:map", value=[(dummy2, dummy2)])
-    node2.start_mark = MockMark()
-
-    mock_keys.append({"a": 1})
-    import ruamel.yaml.constructor
-
+    # Unhashable non-sequence/non-mapping key raises ConstructorError
+    mock_keys.append({"a"})
     with pytest.raises(ruamel.yaml.constructor.ConstructorError, match="found unhashable key"):
-        loader.construct_mapping(node2, MockMap())
+        loader.construct_mapping(node, MockMap())
 
 
-def test_syaml_bool_validates_as_json_boolean():
+def test_ryaml_bool_validates_as_json_boolean():
     """Booleans from Ramble YAML must satisfy a schema's ``"type": "boolean"``.
 
-    Ramble's YAML loader represents ``true``/``false`` as ``syaml_bool``, which
+    Ramble's YAML loader represents ``true``/``false`` as ``ryaml_bool``, which
     derives from ``int`` rather than ``bool``, so stock jsonschema rejects it.
     ``ramble.schema`` compensates by redefining the "boolean" type check. This
     test pins that behavior down: without the redefinition every boolean in
@@ -136,11 +117,10 @@ def test_syaml_bool_validates_as_json_boolean():
 
     import ramble.schema
     import ramble.schema.internals
-
-    import spack.util.spack_yaml as syaml
+    import ramble.util.ramble_yaml as ryaml
 
     schema = ramble.schema.internals.schema
-    data = syaml.load_config(io.StringIO("""
+    data = ryaml.load_config(io.StringIO("""
 internals:
   custom_executables:
     test_exec:
@@ -151,8 +131,8 @@ internals:
 """))
 
     value = data["internals"]["custom_executables"]["test_exec"]["use_mpi"]
-    assert isinstance(value, syaml.syaml_bool)
-    # The reason this test exists: syaml_bool is not a bool.
+    assert isinstance(value, ryaml.ryaml_bool)
+    # The reason this test exists: ryaml_bool is not a bool.
     assert not isinstance(value, bool)
 
     # Control: an unpatched validator rejects it, so the check below has teeth.
@@ -162,15 +142,14 @@ internals:
 
 
 def test_non_boolean_still_rejected():
-    """Accepting syaml_bool must not weaken boolean type checking generally."""
+    """Accepting ryaml_bool must not weaken boolean type checking generally."""
     import io
 
     import ramble.schema
     import ramble.schema.internals
+    import ramble.util.ramble_yaml as ryaml
 
-    import spack.util.spack_yaml as syaml
-
-    data = syaml.load_config(io.StringIO("""
+    data = ryaml.load_config(io.StringIO("""
 internals:
   custom_executables:
     test_exec:
@@ -244,3 +223,55 @@ def test_config_get_cache_and_invalidation(mutable_config):
         assert ramble.config.get("config:disable_passthrough") is True
 
     assert ramble.config.get("config:disable_passthrough") is False
+
+
+def test_config_get_traversing_non_dict_returns_default(mutable_empty_config):
+    """Traversing past lists or scalars in Configuration.get returns default."""
+    ramble.config.set("repos", ["repo1"], scope="user")
+    ramble.config.add("config:template_dirs:test1")
+    ramble.config.add("config:dirty:true")
+    ramble.config.add("config:shell:bash")
+    ramble.config.add("config:connect_timeout:10")
+
+    # Direct lookups still return the configured lists and scalars
+    assert ramble.config.get("repos") == ["repo1"]
+    assert ramble.config.get("config:template_dirs") == ["test1"]
+    assert bool(ramble.config.get("config:dirty")) is True
+    assert ramble.config.get("config:shell") == "bash"
+    assert ramble.config.get("config:connect_timeout") == 10
+
+    # Traversing into non-dict values returns default rather than raising TypeError
+    non_dict_subpaths = [
+        "repos:0",
+        "repos:repo1",
+        "config:template_dirs:0",
+        "config:template_dirs:test1",
+        "config:template_dirs:missing",
+        "config:dirty:sub",
+        "config:shell:as",
+        "config:connect_timeout:sub",
+    ]
+    for path in non_dict_subpaths:
+        assert ramble.config.get(path) is None
+        assert ramble.config.get(path, default="fallback") == "fallback"
+
+
+def test_config_set_traversing_non_dict_raises_config_error(mutable_empty_config):
+    """Setting nested keys under a list or scalar raises ConfigError."""
+    ramble.config.set("repos", ["repo1"], scope="user")
+    ramble.config.add("config:template_dirs:test1")
+    ramble.config.add("config:dirty:true")
+
+    for path in (
+        "repos:foo",
+        "repos:foo:bar",
+        "config:template_dirs:test1",
+        "config:template_dirs:test1:bar",
+        "config:dirty:foo",
+        "config:dirty:foo:bar",
+    ):
+        with pytest.raises(ramble.config.ConfigError, match="cannot index into"):
+            ramble.config.set(path, "val", scope="user")
+
+    with pytest.raises(ramble.config.ConfigError, match="cannot index into"):
+        ramble.config.add("config:template_dirs:test1:bar", scope="user")

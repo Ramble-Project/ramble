@@ -195,3 +195,66 @@ ramble:
             if "timeout" in exp["name"]:
                 assert exp["EXPERIMENT_STATUS"] == "TIMEOUT"
                 assert exp["RAMBLE_STATUS"] == "FAILED"
+
+
+@pytest.mark.parametrize(
+    "app_name,workload_name,log_content,expected_status",
+    [
+        ("tagged-1", "test_wl", "Experiment status: SUCCESS\n", "SUCCESS"),
+        ("tagged-1", "test_wl", "Experiment status: FAILED\n", "FAILED"),
+        ("basic", "working_wl", "Experiment status: SUCCESS\n", "FAILED"),
+    ],
+)
+def test_zero_fom_app_with_modifier_fom(
+    mock_applications,
+    mock_modifiers,
+    make_workspace_from_config,
+    app_name,
+    workload_name,
+    log_content,
+    expected_status,
+):
+    """A 0-FOM app should not fail solely because a modifier defines FOMs."""
+    ws, ws_name = make_workspace_from_config()
+    global_args = ["-w", ws_name]
+
+    workspace(
+        "manage",
+        "experiments",
+        app_name,
+        "--workload-filter",
+        workload_name,
+        "--experiment-name",
+        "test_exp",
+        "-v",
+        "n_nodes=1",
+        "-v",
+        "processes_per_node=1",
+        "-v",
+        "mpi_command=''",
+        "-v",
+        "batch_submit='{execute_experiment}'",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "modifiers",
+        "--add",
+        "-n",
+        "success-criteria",
+        global_args=global_args,
+    )
+
+    workspace("setup", "--dry-run", global_args=global_args)
+
+    log_path = os.path.join(ws.experiment_dir, app_name, workload_name, "test_exp", "test_exp.out")
+    with open(log_path, "w", encoding="utf-8") as f:
+        f.write(log_content)
+
+    workspace("analyze", "--formats", "json", global_args=global_args)
+
+    with open(os.path.join(ws.results_dir, "results.latest.json"), encoding="utf-8") as f:
+        results = json_util.load(f)
+
+    assert len(results["experiments"]) == 1
+    assert results["experiments"][0]["EXPERIMENT_STATUS"] == expected_status

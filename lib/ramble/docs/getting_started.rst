@@ -73,7 +73,8 @@ To install this, you can use:
 
     $ pip install -r requirements.txt
 
-However, the exact command will depend on your environment.
+However, the exact command will depend on your environment. For systems without
+internet access, see :ref:`offline-installation`.
 
 ^^^^^^^^^^^^^^
 Shell Support
@@ -106,6 +107,122 @@ setup script, ``RAMBLE_PYTHON`` will be set to the interpreter found at
 sourcing time, ensuring future invocations of the ``ramble`` command will
 continue to use the same consistent python version regardless of changes in the
 environment.
+
+.. _offline-installation:
+
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Offline and Air-Gapped Installation
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+To install Ramble and its Python dependencies on a system without internet
+access (such as an air-gapped HPC cluster), download Ramble and a local
+wheelhouse of its dependencies on an internet-connected staging machine,
+transfer them to the air-gapped system, and install from the local directory
+with ``pip``.
+
+1. **Prepare Ramble and its dependencies on an internet-connected machine**
+
+   First, clone the Ramble repository (or download a release archive from
+   `Ramble's releases page <https://github.com/Ramble-Project/ramble/releases>`_):
+
+   .. code-block:: console
+
+       $ git clone -c feature.manyFiles=true https://github.com/Ramble-Project/ramble.git
+
+   Next, download Ramble's Python dependencies into a local wheelhouse
+   directory:
+
+   * **Same OS, CPU architecture, and Python version as the target system:**
+
+     .. code-block:: console
+
+         $ pip download -r ramble/requirements.txt -d ./ramble_wheelhouse
+
+     If any package lacks a prebuilt wheel for your platform and downloads as a
+     source archive (``.tar.gz``), build wheels on the matching staging machine
+     instead so the air-gapped system does not need build tools or network
+     access during installation:
+
+     .. code-block:: console
+
+         $ pip wheel -r ramble/requirements.txt -w ./ramble_wheelhouse
+
+   * **Different OS, CPU architecture, or Python version (cross-platform download):**
+
+     Several packages in ``requirements.txt`` (such as ``numpy``, ``scipy``,
+     ``pandas``, ``matplotlib``, and ``grpcio``) include compiled binary
+     extensions. If your staging machine differs from the air-gapped target
+     (for example, staging on macOS for a Linux cluster), check the target
+     system's Python version (``python3 --version``), CPU architecture
+     (``uname -m``), and glibc version on Linux (``ldd --version``), then pass
+     explicit target flags to ``pip download``:
+
+     .. code-block:: console
+
+         $ pip download -r ramble/requirements.txt -d ./ramble_wheelhouse \
+             --platform manylinux2014_x86_64 \
+             --python-version 3.11 \
+             --implementation cp \
+             --only-binary=:all:
+
+     Adjust ``--platform`` and ``--python-version`` to match the air-gapped
+     system (for example, ``manylinux2014_aarch64`` for ARM64 Linux or
+     ``manylinux_2_28_x86_64`` on systems with glibc 2.28 or newer; multiple
+     ``--platform`` flags may be provided if needed). Alternatively, run
+     ``pip download`` or ``pip wheel`` inside a container matching the target
+     Linux distribution, architecture, and Python version.
+
+   .. note::
+
+       If you also plan to run Ramble's unit tests or linters offline, repeat
+       the download step with ``ramble/requirements-dev.txt`` or
+       ``ramble/requirements-pinned.txt``.
+
+2. **Transfer the files to the air-gapped system**
+
+   Package the Ramble directory and wheelhouse together and copy the archive to
+   the air-gapped system using your site's approved transfer mechanism:
+
+   .. code-block:: console
+
+       $ tar czf ramble-offline.tar.gz ramble ramble_wheelhouse
+
+3. **Create a virtual environment and install offline**
+
+   On the air-gapped system, extract the archive, create a Python virtual
+   environment (``venv`` uses Python's bundled ``ensurepip`` wheels and does
+   not require network access), and install the dependencies from the local
+   wheelhouse with ``--no-index`` and ``--find-links``:
+
+   .. code-block:: console
+
+       $ tar xzf ramble-offline.tar.gz
+       $ python3 -m venv ramble/env
+       $ . ramble/env/bin/activate
+       $ pip install --no-index --find-links=./ramble_wheelhouse -r ramble/requirements.txt
+
+   If ``uv`` is installed on the air-gapped system, you can equivalently run:
+
+   .. code-block:: console
+
+       $ uv pip install --offline --no-index --find-links=./ramble_wheelhouse -r ramble/requirements.txt
+
+4. **Enable shell support and verify the installation**
+
+   While the virtual environment is activated, source Ramble's shell setup
+   script so ``RAMBLE_PYTHON`` is pinned to the virtual environment's
+   interpreter, then verify ``ramble`` runs:
+
+   .. code-block:: console
+
+       $ . ramble/share/ramble/setup-env.sh
+       $ ramble --version
+
+.. note::
+
+    The steps above cover Ramble's own Python dependencies. To pre-stage
+    experiment input files and Spack software source archives for offline
+    workspaces, see :ref:`Ramble mirrors <mirror-config>`.
 
 -------------
 Command Help
@@ -227,7 +344,12 @@ To create a new Ramble workspace, you can use:
 
 .. code-block:: console
 
-    $ ramble workspace create [<name>] [-d <path>]
+    $ ramble workspace create <name>
+    $ ramble workspace create -d <path>
+
+You can pass ``-a`` to ``ramble workspace create`` to create a new workspace
+and immediately activate it (for named workspaces, this fails if the workspace
+already exists).
 
 Once a workspace is created, you can activate the workspace. This allows some
 subsequent commands to work without explicitly passing in a workspace. This
@@ -235,7 +357,15 @@ is done through:
 
 .. code-block:: console
 
-    $ ramble workspace activate [<name>/<path>]
+    $ ramble workspace activate <name_or_path>
+
+Alternatively, pass ``--create`` to ``ramble workspace activate`` to create
+the workspace if it does not already exist, or simply activate it if it does:
+
+.. code-block:: console
+
+    $ ramble workspace activate --create <name>
+    $ ramble workspace activate --create -d <path>
 
 With an activated workspace, you can get information about the workspace with:
 

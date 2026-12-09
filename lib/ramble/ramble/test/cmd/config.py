@@ -6,6 +6,7 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
+import copy
 import functools
 import os
 
@@ -15,9 +16,8 @@ import llnl.util.filesystem as fs
 
 import ramble.config
 import ramble.main
+import ramble.util.ramble_yaml as ryaml
 import ramble.workspace
-
-import spack.util.spack_yaml as syaml
 
 config = ramble.main.RambleCommand("config")
 workspace = ramble.main.RambleCommand("workspace")
@@ -29,7 +29,7 @@ def _create_config(scope=None, data=None, section="repos"):
     scope = scope or ramble.config.default_modify_scope()
     cfg_file = ramble.config.config.get_config_filename(scope, section)
     with open(cfg_file, "w", encoding="utf-8") as f:
-        syaml.dump(data, stream=f)
+        ryaml.dump(data, stream=f)
     return cfg_file
 
 
@@ -427,6 +427,16 @@ def test_config_with_c_argument(mutable_empty_config):
     assert "config:\n  install_root:\n    root: /path/to/config.yaml" in output
 
 
+def test_config_add_bool_command_line(mutable_empty_config):
+    """Booleans added to the internal command_line scope keep their type and case."""
+    ramble.config.add("config:debug:true", scope="command_line")
+    ramble.config.add("config:locks:false", scope="command_line")
+    ramble.config.add("env_vars:set:MY_FLAG:TRUE", scope="command_line")
+
+    assert config("get", "config") == "config:\n  debug: true\n  locks: false\n"
+    assert config("get", "env_vars") == "env_vars:\n  set:\n    MY_FLAG: TRUE\n"
+
+
 def test_config_add_ordered_dict(mutable_empty_config):
     config("add", "config:first:/path/to/first")
     config("add", "config:second:/path/to/second")
@@ -622,6 +632,11 @@ ramble:  # comment
 
 """
     assert output == expected
+
+    # Verify copy.deepcopy preserves comments on nested CommentedMaps
+    parsed = ryaml.load_config(expected)
+    copied = copy.deepcopy(parsed)
+    assert ryaml.dump_config(copied, default_flow_style=False) == expected
 
 
 def test_config_add_to_workspace_preserve_multiline_str(

@@ -25,11 +25,11 @@ import traceback
 import warnings
 
 import jsonschema
-import ruamel
+from ruamel.yaml.parser import ParserError
+from ruamel.yaml.scanner import ScannerError
 
 import llnl.util.lang
 import llnl.util.tty.colify
-from llnl.util import tty
 
 import ramble.cmd
 import ramble.cmd.common.arguments
@@ -37,7 +37,7 @@ import ramble.config
 import ramble.paths
 import ramble.repository
 import ramble.util.colors as color
-import ramble.util.lock
+import ramble.util.lock as lk
 import ramble.util.version
 import ramble.workspace
 import ramble.workspace.shell
@@ -80,7 +80,7 @@ section_descriptions = {
 #: preferential command order for some sections (e.g., build pipeline is
 #: in execution order, not alphabetical)
 section_order = {
-    "basic": ["list", "info", "find"],
+    "basic": ["list", "info"],
 }
 
 #: Properties that commands are required to set.
@@ -244,7 +244,7 @@ class RambleArgumentParser(argparse.ArgumentParser):
         formatter.add_text(f"""{section_descriptions['help']}:
   ramble help --all       list all commands and options
   ramble help <command>   help on a specific command
-  ramble help --spec      help on the application specification syntax
+  ramble help --spec      help on the object specification syntax
   ramble docs             open https://ramble.readthedocs.io/ in a browser
 """)
 
@@ -561,14 +561,14 @@ def send_warning_to_tty(message, *args):
 
 
 def mock_repositories(objects):
-    import spack.util.spack_yaml as syaml
+    import ramble.util.ramble_yaml as ryaml
 
     for obj in objects:
         obj_section = ramble.repository.type_definitions[obj]["config_section"]
-        key = syaml.syaml_str(obj_section)
+        key = ryaml.ryaml_str(obj_section)
         key.override = True
 
-        ramble.config.config.scopes["command_line"].sections[obj_section] = syaml.syaml_dict(
+        ramble.config.config.scopes["command_line"].sections[obj_section] = ryaml.ryaml_dict(
             [(key, [ramble.paths.mock_builtin_path])]
         )
 
@@ -583,9 +583,9 @@ def setup_main_options(args):
     warnings.showwarning = send_warning_to_tty
 
     # Set up environment based on args.
-    tty.set_verbose(args.verbose)
-    tty.set_debug(args.debug)
-    tty.set_stacktrace(args.stacktrace)
+    logger.set_verbose(args.verbose)
+    logger.set_debug(args.debug)
+    logger.set_stacktrace(args.stacktrace)
 
     # debug must be set first so that it can even affect behavior of
     # errors raised by ramble.config.
@@ -596,12 +596,12 @@ def setup_main_options(args):
         ramble.config.set("config:debug", True, scope="command_line")
         spack.util.environment.tracing_enabled = True
     if args.timestamp:
-        tty.set_timestamp(True)
+        logger.set_timestamp(True)
 
     # override lock configuration if passed on command line
     if args.locks is not None:
         if args.locks is False:
-            ramble.util.lock.check_lock_safety(ramble.paths.prefix)
+            lk.check_lock_safety(ramble.paths.prefix)
         ramble.config.set("config:locks", args.locks, scope="command_line")
 
     # override disable_passthrough configuration if passed on command line
@@ -982,7 +982,7 @@ def _main(argv=None):
         except jsonschema.exceptions.ValidationError as e:
             e.print_context()
             workspace_format_error = e
-        except (ruamel.yaml.parser.ParserError, ruamel.yaml.scanner.ScannerError) as e:
+        except (ParserError, ScannerError) as e:
             workspace_format_error = e
 
     # ------------------------------------------------------------------------

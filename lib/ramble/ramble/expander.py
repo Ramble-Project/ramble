@@ -9,16 +9,14 @@
 import ast
 import collections
 import functools
-import itertools
 import math
 import operator
 import random
 import re
-import string
 import sys
 from contextlib import contextmanager
 from enum import Enum
-from typing import Any, Callable, Dict, FrozenSet, List, Optional, Pattern, Set, Union
+from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Pattern, Set, Union
 
 import ramble.config
 import ramble.error
@@ -102,12 +100,13 @@ def _ast_parse(in_str):
         return None
 
 
-def _and(a, b):
-    return a and b
-
-
-def _or(a, b):
-    return a or b
+def _short_circuit(values: Iterable[Any], stop_when: bool) -> Any:
+    result = None
+    for val in values:
+        result = val
+        if bool(result) is stop_when:
+            return result
+    return result
 
 
 def _join_str(seq, sep=","):
@@ -197,8 +196,8 @@ supported_math_operators: Dict[Any, Callable[..., Any]] = {
     ast.GtE: operator.ge,
     ast.Lt: operator.lt,
     ast.LtE: operator.le,
-    ast.And: _and,
-    ast.Or: _or,
+    ast.And: functools.partial(_short_circuit, stop_when=False),
+    ast.Or: functools.partial(_short_circuit, stop_when=True),
     ast.Mod: operator.mod,
     ast.BitAnd: operator.and_,
     ast.BitOr: operator.or_,
@@ -229,7 +228,7 @@ supported_scalar_function_pointers: Dict[str, Callable[..., Any]] = {
 }
 
 # Format Spec Regex:
-format_spec_regex = re.compile(r"(?P<kw>[^:]+(?:::[^:]+)*):(?P<format_spec>[^:]+)$")
+format_spec_regex = re.compile(r"^(?P<kw>[^:]+(?:::[^:]+)*):(?P<format_spec>[^:]+)$")
 
 # Functions that need to be supplied with the expander
 supported_scalar_function_with_self_arg_pointers = {
@@ -306,9 +305,6 @@ supported_modules = {
 }
 
 
-formatter = string.Formatter()
-
-
 class ExpansionDelimiter:
     """Class representing the delimiters for ramble expansion strings"""
 
@@ -317,11 +313,12 @@ class ExpansionDelimiter:
     escape = "\\"
 
 
-class VformatDelimiter:
-    """Class representing the delimiters for the string.Formatter class"""
-
-    left = "{"
-    right = "}"
+# Matches escaped braces (\{, \}) so they are consumed and skipped, or unescaped '{', '}', '\n'.
+_GRAPH_TOKEN_REGEX = re.compile(
+    rf"{re.escape(ExpansionDelimiter.escape)}"
+    rf"[{re.escape(ExpansionDelimiter.left)}{re.escape(ExpansionDelimiter.right)}]|"
+    rf"[{re.escape(ExpansionDelimiter.left)}{re.escape(ExpansionDelimiter.right)}\n]"
+)
 
 
 class ExpansionNode:
@@ -406,20 +403,23 @@ class ExpansionNode:
         if used_vars is None:
             used_vars = set()
         if self.contents is not None:
-            parts = []
-            last_idx = 0
-            for child in self.children:
-                child_indices = child.relative_indices(self)
-                parts.append(self.contents[last_idx : child_indices[0]])
-                parts.append(str(child.value))
-                last_idx = child_indices[1] + 1
+            if self.children:
+                parts = []
+                last_idx = 0
+                self_left = self.left
+                contents = self.contents
+                for child in self.children:
+                    parts.append(contents[last_idx : child.left - self_left])
+                    parts.append(str(child.value))
+                    last_idx = child.right - self_left + 1
 
-            if last_idx != len(self.contents):
-                parts.append(self.contents[last_idx:])
-
-            if self != self.root:
+                if last_idx != len(contents):
+                    parts.append(contents[last_idx:])
                 replaced_contents = "".join(parts)
+            else:
+                replaced_contents = self.contents
 
+            if self is not self.root:
                 # Special case '{}'
                 if len(replaced_contents) == 2:
                     self.value = "{}"
@@ -429,8 +429,8 @@ class ExpansionNode:
                 format_match = None
 
                 # Only search for format specs if the keyword is not already a variable
-                if keyword not in expansion_dict:
-                    format_match = format_spec_regex.search(keyword)
+                if keyword not in expansion_dict and ":" in keyword:
+                    format_match = format_spec_regex.fullmatch(keyword)
                 required_passthrough = False
 
                 if format_match:
@@ -464,37 +464,29 @@ class ExpansionNode:
                 except SyntaxError:
                     pass
 
-                # If we had a format spec, add it
+                # If we had a format spec, apply it only when the keyword resolved
                 if format_match:
-                    kw_dict = {"value": self.value}
-                    format_str = f"value:{format_spec}"
-                    try:
-                        self.value = formatter.vformat(
-                            VformatDelimiter.left + format_str + VformatDelimiter.right,
-                            [],
-                            kw_dict,
-                        )
-                        required_passthrough = False
-                    except ValueError:
+                    if required_passthrough:
                         self.value = replaced_contents[1:-1]
-                        required_passthrough = True
-                    except KeyError:
-                        self.value += replaced_contents[1:-1]
-                        required_passthrough = True
+                    else:
+                        try:
+                            self.value = format(self.value, format_spec)
+                        except (ValueError, TypeError):
+                            self.value = replaced_contents[1:-1]
+                            required_passthrough = True
 
                 if required_passthrough:
                     self.value = f"{{{self.value}}}"
                     if not allow_passthrough:
                         raise_passthrough_error(self.contents, self.value)
             else:
-                replaced_contents = "".join(parts)
                 try:
                     self.value = evaluation_func(replaced_contents)
                 except SyntaxError:
                     self.value = replaced_contents
 
                 # Replace escaped curly braces with curly braces
-                if replace_escaped_braces and isinstance(self.value, str):
+                if replace_escaped_braces and isinstance(self.value, str) and "\\" in self.value:
                     self.value = self.value.replace("\\{", "{").replace("\\}", "}")
 
 
@@ -503,40 +495,40 @@ class ExpansionGraph:
 
     def __init__(self, in_str):
         self.str = in_str
-        self.root = ExpansionNode(0, len(in_str) - 1)
-        self.root.contents = in_str
-        self.root.root = self.root
+        root = ExpansionNode(0, len(in_str) - 1)
+        root.contents = in_str
+        root.root = root
+        self.root = root
+
+        if ExpansionDelimiter.left not in in_str:
+            return
 
         opened = []
         children: List[List[ExpansionNode]] = []
-        escaped = False
-        for i, c in enumerate(self.str):
-            if c == ExpansionDelimiter.left and not escaped:
-                opened.append(i)
+        root_children = root.children
+        for match in _GRAPH_TOKEN_REGEX.finditer(in_str):
+            token = match.group()
+            if token == ExpansionDelimiter.left:
+                opened.append(match.start())
                 children.append([])
-            elif c == ExpansionDelimiter.right and len(opened) > 0 and not escaped:
+            elif token == ExpansionDelimiter.right and opened:
                 left_idx = opened.pop()
-                right_idx = i
+                right_idx = match.start()
 
                 cur_match = ExpansionNode(left_idx, right_idx)
-                cur_match.add_children(children.pop())
-                cur_match.contents = self.str[left_idx : right_idx + 1]  # Define contents
-                cur_match.root = self.root
+                cur_match.children = children.pop()
+                cur_match.contents = in_str[left_idx : right_idx + 1]  # Define contents
+                cur_match.root = root
 
                 if opened:
                     children[-1].append(cur_match)
                 else:
-                    self.root.add_children(cur_match)
-            elif c == "\n":  # Don't expand across new lines
-                opened = []
-
-            if c == ExpansionDelimiter.escape:
-                escaped = True
-            elif escaped:
-                escaped = False
+                    root_children.append(cur_match)
+            elif token == "\n":  # Don't expand across new lines
+                opened.clear()
 
         if opened:
-            self.root.add_children(children.pop())
+            root.add_children(children.pop())
 
     def walk(self, in_node=None):
         """Perform a DFS walk of the nodes in the graph
@@ -547,12 +539,13 @@ class ExpansionGraph:
         Yields:
             (ExpansionNode): nodes following a DFS traversal of the graph
         """
-        cur_node = in_node
-        if cur_node is None:
-            cur_node = self.root
+        cur_node = self.root if in_node is None else in_node
 
         for child in cur_node.children:
-            yield from self.walk(in_node=child)
+            if child.children:
+                yield from self.walk(in_node=child)
+            else:
+                yield child
 
         yield cur_node
 
@@ -1201,14 +1194,7 @@ class Expander:
         """Handle a boolean operator node in the ast"""
         try:
             op = supported_math_operators[type(node.op)]
-
-            result = self.eval_math(node.values[0], expansion_vars=expansion_vars)
-
-            for value in itertools.islice(node.values, 1, None):
-                result = op(result, self.eval_math(value, expansion_vars=expansion_vars))
-
-            return result
-
+            return op(self.eval_math(v, expansion_vars=expansion_vars) for v in node.values)
         except TypeError:
             self.__dbg_syntax_error("Unsupported operand type in boolean operator", node)
         except KeyError:
@@ -1229,23 +1215,16 @@ class Expander:
 
         # Try to evaluate the comparison logic, if not return the node as is.
         try:
-            cur_left = self.eval_math(node.left, expansion_vars=expansion_vars)
 
-            op = supported_math_operators[type(node.ops[0])]
-            cur_right = self.eval_math(node.comparators[0], expansion_vars=expansion_vars)
-
-            result = op(cur_left, cur_right)
-
-            if len(node.ops) > 1:
-                cur_left = cur_right
-                for comp, right in itertools.islice(zip(node.ops, node.comparators), 1, None):
+            def _eval_pairs():
+                cur_left = self.eval_math(node.left, expansion_vars=expansion_vars)
+                for comp, right in zip(node.ops, node.comparators):
                     op = supported_math_operators[type(comp)]
                     cur_right = self.eval_math(right, expansion_vars=expansion_vars)
-
-                    result = result and op(cur_left, cur_right)
-
+                    yield op(cur_left, cur_right)
                     cur_left = cur_right
-            return result
+
+            return _short_circuit(_eval_pairs(), stop_when=False)
         except TypeError:
             self.__dbg_syntax_error("Unsupported operand type in binary comparison operator", node)
         except KeyError:
@@ -1374,16 +1353,18 @@ class Expander:
             if isinstance(operand, str):
                 if isinstance(slice_node, ast.Slice):
 
-                    def _get_with_default(s_node, attr, default):
-                        v_node = getattr(s_node, attr)
+                    def _eval_bound(v_node):
                         if v_node is None:
-                            return default
+                            return None
                         return self.eval_math(v_node, expansion_vars=expansion_vars)
 
-                    lower = _get_with_default(slice_node, "lower", 0)
-                    upper = _get_with_default(slice_node, "upper", len(operand))
-                    step = _get_with_default(slice_node, "step", 1)
-                    return operand[slice(lower, upper, step)]
+                    return operand[
+                        slice(
+                            _eval_bound(slice_node.lower),
+                            _eval_bound(slice_node.upper),
+                            _eval_bound(slice_node.step),
+                        )
+                    ]
                 elif operand in active_vars and isinstance(active_vars[operand], dict):
                     op_dict = self.expand_var_name(operand, extra_vars=active_vars, typed=True)
 
