@@ -67,30 +67,6 @@ def _get_pinned_version(pkg_name: str) -> Optional[str]:
 # The black version used by the PR style test
 _BLACK_GOLDEN_VERSION = _get_pinned_version("black")
 
-common_object_exemptions = {
-    # Exempt lines with urls and descriptions from overlong line errors.
-    "E501": [
-        r"^\s*homepage\s*=",
-        r"^\s*url\s*=",
-        r"^\s*git\s*=",
-        r"^\s*svn\s*=",
-        r"^\s*hg\s*=",
-        r"^\s*list_url\s*=",
-        r"^\s*version\(",
-        r"^\s*variant\(",
-        r"^\s*provides\(",
-        r"^\s*extends\(",
-        r"^\s*depends_on\(",
-        r"^\s*conflicts\(",
-        r"^\s*resource\(",
-        r"^\s*patch\(",
-    ],
-    # Exempt '@when' decorated functions from redefinition errors.
-    "F811": [
-        r"^\s*@when\(.*\)",
-    ],
-}
-
 base_class_file = repository.type_definitions[repository.ObjectTypes.base_classes]["file_name"]
 
 # This is a dict that maps:
@@ -105,7 +81,6 @@ _raw_pattern_exemptions = {
         # Allow 'from ramble.<kit_name> import *' in object definitions,
         # but no other wildcards
         "F403": [rf"^from ramble.{type_def['kit_name']} import \*$"],
-        **common_object_exemptions,
     }
     for type_def in repository.type_definitions.values()
     if type_def["kit_name"] is not None
@@ -118,7 +93,6 @@ _raw_pattern_exemptions[rf"\b{base_class_file}$"] = {
             if type_def["kit_name"] is not None
         }
     ),
-    **common_object_exemptions,
 }
 # exemptions applied to all files.
 _raw_pattern_exemptions[r"\.py$"] = {
@@ -476,9 +450,6 @@ def run_flake8(flake8_cmd, file_list, args):
                 # Copy flake8 file so the paths will be relative to the new location
                 f_path = os.path.join(ramble.paths.prefix, f_name)
                 shutil.copy(f_path, dest_dir)
-                if group_name == "primary":
-                    qa_dir = os.path.join(dest_dir, "share", "ramble", "qa")
-                    mkdirp(qa_dir)
 
                 with working_dir(dest_dir):
                     output += flake8_cmd(

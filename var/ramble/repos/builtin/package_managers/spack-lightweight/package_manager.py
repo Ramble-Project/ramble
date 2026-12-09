@@ -474,29 +474,6 @@ class SpackLightweight(PackageManagerBase):
         )
         self.runner.deactivate()
 
-    def _clean_hash_variables(self, workspace, variables):
-        """Perform spack specific cleanup of variables before hashing"""
-
-        self.runner.configure_env(
-            self.app_inst.expander.expand_var_name(self.keywords.env_path)
-        )
-        self.runner.activate()
-
-        for var in variables:
-            if isinstance(variables[var], str):
-                variables[var] = variables[var].replace(
-                    "\n".join(self.runner.generate_source_command()),
-                    "spack_source",
-                )
-                variables[var] = variables[var].replace(
-                    "\n".join(self.runner.generate_activate_command()),
-                    "spack_activate",
-                )
-
-        self.runner.deactivate()
-
-        super()._clean_hash_variables(workspace, variables)
-
     register_phase(
         "deploy_spack_artifacts",
         pipeline="pushdeployment",
