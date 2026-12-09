@@ -81,19 +81,15 @@ def set_preferred_version(obj: Any, value: Optional[Any]) -> None:
     """Set the preferred version in ``obj.known_versions``."""
     if not hasattr(obj, "known_versions"):
         return
-    is_instance = not isinstance(obj, type)
-    if is_instance:
+    if not isinstance(obj, type):
         ensure_instance_directive_copy(obj, "known_versions")
     for ver in obj.known_versions.values():
         if hasattr(ver, "preferred"):
             ver.preferred = False
     if value is not None:
-        if is_instance:
-            # Avoid mutating a class-owned version object passed directly
-            # (e.g. inst.preferred_version = inst.known_versions["2.0"]).
-            cls_versions = getattr(type(obj), "known_versions", {})
-            if any(ver is value for ver in cls_versions.values()):
-                value = value.copy() if hasattr(value, "copy") else copy.copy(value)
+        # Avoid mutating a version object owned by another class or instance.
+        if not any(ver is value for ver in obj.known_versions.values()):
+            value = value.copy() if hasattr(value, "copy") else copy.copy(value)
         try:
             value.preferred = True
         except (AttributeError, TypeError):

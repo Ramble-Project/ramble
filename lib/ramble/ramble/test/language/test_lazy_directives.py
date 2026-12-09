@@ -440,6 +440,23 @@ def test_preferred_version_setter_isolation_and_string_keys():
     assert all(isinstance(k, str) for k in SetterVerApp.known_versions)
     assert [k for k, v in SetterVerApp.known_versions.items() if v.preferred] == ["2.0"]
 
+    class OtherVerApp(ExecutableApplication):
+        name = "other_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("3.0")
+
+    inst.preferred_version = OtherVerApp.known_versions["3.0"]
+    assert OtherVerApp.known_versions["3.0"].preferred is False
+    assert str(inst.preferred_version) == "3.0"
+
+    SetterVerApp.preferred_version = OtherVerApp.known_versions["3.0"]
+    assert OtherVerApp.known_versions["3.0"].preferred is False
+    assert str(SetterVerApp.preferred_version) == "3.0"
+
+    own_ver = inst.known_versions["1.0"]
+    inst.preferred_version = own_ver
+    assert inst.preferred_version is own_ver
+
 
 def test_class_level_attribute_preservation():
     """Verify that class-level attributes matching directive names are preserved."""
