@@ -34,6 +34,7 @@ def test_ryaml_wrapper_types():
     assert ryaml.ryaml_type(3.14) == 3.14
 
     b_custom = ryaml.ryaml_bool(True, string_val="yes")
+    assert ryaml.ryaml_type(b_custom) is b_custom
     assert str(b_custom) == "yes"
     assert repr(b_custom) == "yes"
 

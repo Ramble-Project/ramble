@@ -427,6 +427,16 @@ def test_config_with_c_argument(mutable_empty_config):
     assert "config:\n  install_root:\n    root: /path/to/config.yaml" in output
 
 
+def test_config_add_bool_command_line(mutable_empty_config):
+    """Booleans added to the internal command_line scope keep their type and case."""
+    ramble.config.add("config:debug:true", scope="command_line")
+    ramble.config.add("config:locks:false", scope="command_line")
+    ramble.config.add("env_vars:set:MY_FLAG:TRUE", scope="command_line")
+
+    assert config("get", "config") == "config:\n  debug: true\n  locks: false\n"
+    assert config("get", "env_vars") == "env_vars:\n  set:\n    MY_FLAG: TRUE\n"
+
+
 def test_config_add_ordered_dict(mutable_empty_config):
     config("add", "config:first:/path/to/first")
     config("add", "config:second:/path/to/second")

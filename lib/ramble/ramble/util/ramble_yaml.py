@@ -122,9 +122,11 @@ def ryaml_type(obj: Any) -> Any:
     Return:
         (object): ryaml-typed copy of object, or the obj if no wrapper
     """
+    if type(obj) in ryaml_types or type(obj) is bool:
+        return obj
     for ryaml_t, t in ryaml_types.items():
-        if type(obj) is not bool and isinstance(obj, t):
-            return ryaml_t(obj) if type(obj) is not ryaml_t else obj
+        if isinstance(obj, t):
+            return ryaml_t(obj)
     return obj
 
 
