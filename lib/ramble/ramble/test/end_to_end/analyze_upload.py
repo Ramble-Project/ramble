@@ -152,7 +152,7 @@ def test_analyze_upload_with_filters_and_real_software_info(mock_applications, w
                 content = f.read()
             assert (
                 "Note: --summary-only only applies to dumped result files; "
-                "uploading full workspace results."
+                "the full workspace results are still being uploaded."
             ) in content
             assert "3 experiment(s) would be uploaded" in content
             assert f"{total_fom_count} fom(s) would be uploaded" in content
@@ -182,7 +182,7 @@ def test_analyze_upload_with_filters_and_real_software_info(mock_applications, w
                 content = f.read()
             assert (
                 "Note: --fom-origin-types only applies to dumped result files; "
-                "uploading full workspace results."
+                "the full workspace results are still being uploaded."
             ) in content
             assert "3 experiment(s) would be uploaded" in content
             assert f"{total_fom_count} fom(s) would be uploaded" in content
@@ -211,7 +211,7 @@ def test_analyze_upload_with_filters_and_real_software_info(mock_applications, w
                 content = f.read()
             assert (
                 "Note: --summary-only and --fom-origin-types only apply to dumped result files; "
-                "uploading full workspace results."
+                "the full workspace results are still being uploaded."
             ) in content
             assert "3 experiment(s) would be uploaded" in content
             assert f"{total_fom_count} fom(s) would be uploaded" in content

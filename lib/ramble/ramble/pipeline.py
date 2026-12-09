@@ -463,7 +463,7 @@ class AnalyzePipeline(Pipeline):
                 verb = "applies" if len(ignored_flags) == 1 else "apply"
                 logger.all_msg(
                     f"Note: {flags_str} only {verb} to dumped result files; "
-                    "uploading full workspace results."
+                    "the full workspace results are still being uploaded."
                 )
             ramble.uploader.upload_results(self.workspace.results)
 
