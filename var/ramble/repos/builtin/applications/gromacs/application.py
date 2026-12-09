@@ -408,13 +408,6 @@ class Gromacs(ExecutableApplication):
         workloads=_configurable_electrostatics_workloads + _pme_only_workloads,
     )
     workload_group(
-        "rf_workloads",
-        workloads=[
-            "lignocellulose",
-            "stmv_rf",
-        ],
-    )
-    workload_group(
         "gpu_bonded_workloads",
         workloads=[
             "lignocellulose",
