@@ -68,13 +68,11 @@ def ensure_instance_directive_copy(obj: Any, dict_name: str) -> None:
 
 
 def get_preferred_version(obj: Any) -> Optional[Any]:
-    """Return the highest preferred version from ``obj.known_versions``, or ``None``."""
-    best = None
+    """Return the preferred version from ``obj.known_versions``, or ``None``."""
     for ver in getattr(obj, "known_versions", {}).values():
         if getattr(ver, "preferred", False):
-            if best is None or ver.version >= best.version:
-                best = ver
-    return best
+            return ver
+    return None
 
 
 def set_preferred_version(obj: Any, value: Optional[Any]) -> None:
@@ -265,6 +263,13 @@ class DirectiveMeta(abc.ABCMeta):
             attr_dict[dict_name] = DirectiveMeta._get_descriptor(dict_name)
 
         attr_dict["_class_directive_values"] = class_directive_values
+
+        defining_id = object()
+        for _, directive in DirectiveMeta._directives_to_be_executed:
+            try:
+                directive._defining_class = defining_id
+            except (AttributeError, TypeError):
+                pass
 
         merged.extend(DirectiveMeta._directives_to_be_executed)
         DirectiveMeta._directives_to_be_executed.clear()

@@ -1363,12 +1363,11 @@ def version(
     Args:
         number: Version number (Python packaging version format)
         description: Description of this version
-        preferred: Mark this version as preferred. If multiple versions are
-            marked preferred, the highest version is selected.
+        preferred: Mark this version as preferred. Only one version can be preferred.
     """
 
     def _define_version(obj):
-        obj.known_versions[number] = ObjectVersion(
+        new_version = ObjectVersion(
             version_number=number,
             description=description,
             origin_type=obj.origin_type,
@@ -1376,6 +1375,30 @@ def version(
             version_to_pep440=obj.version_to_pep440,
             pep440_to_version=obj.pep440_to_version,
         )
+
+        # Ensure only one version is marked as preferred
+        if new_version.preferred:
+            curr_preferred = getattr(obj, "preferred_version", None)
+            this_class = getattr(_define_version, "_defining_class", None)
+            curr_class = (
+                getattr(curr_preferred, "_defining_class", None) if curr_preferred else None
+            )
+
+            if (
+                curr_preferred is None
+                or (this_class is not None and curr_class != this_class)
+                or curr_preferred.version == new_version.version
+            ):
+                for ver in obj.known_versions.values():
+                    if hasattr(ver, "preferred"):
+                        ver.preferred = False
+                new_version._defining_class = this_class
+            else:
+                raise ramble.language.language_base.DirectiveError(
+                    f"Object {obj.name} already has a preferred version "
+                    f"({curr_preferred.version}). Only one version can be marked preferred."
+                )
+        obj.known_versions[number] = new_version
 
     return _define_version
 
