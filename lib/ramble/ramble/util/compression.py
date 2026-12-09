@@ -14,7 +14,6 @@ import lzma
 import os
 import re
 import shutil
-import subprocess
 import tarfile
 import zipfile
 import zlib
@@ -23,7 +22,7 @@ from typing import Any, Callable, Iterable, List, Optional, Tuple, Type
 
 # Supported archive extensions.
 PRE_EXTS: List[str] = ["tar", "TAR"]
-EXTS: List[str] = ["gz", "bz2", "xz", "Z"]
+EXTS: List[str] = ["gz", "bz2", "xz"]
 NOTAR_EXTS: List[str] = ["zip", "tgz", "tbz", "tbz2", "txz"]
 
 # Add PRE_EXTS and EXTS last so that .tar.gz is matched *before* .tar or .gz.
@@ -39,7 +38,6 @@ DECOMPRESSION_ERRORS: Tuple[Type[BaseException], ...] = (
     zlib.error,
     OSError,
     EOFError,
-    subprocess.CalledProcessError,
 )
 
 _SOURCEFORGE_DOWNLOAD_RE = re.compile(r"((?:sourceforge\.net|sf\.net)/.*)/download$")
@@ -152,6 +150,9 @@ def _decompress_stream(
             f"Cannot decompress {archive_file!r} in-place onto itself in {os.getcwd()!r}"
         )
 
+    if os.path.islink(destination):
+        os.unlink(destination)
+
     try:
         with opener(archive_file, "rb") as f_in, open(destination, "wb") as f_out:
             shutil.copyfileobj(f_in, f_out)
@@ -212,53 +213,6 @@ def _untar(archive_file: str) -> None:
             tf.extractall(path=dest_dir)
 
 
-def _uncompress_z(archive_file: str) -> None:
-    """Decompress a legacy LZW ``.Z`` file into the current working directory.
-
-    Python's standard library does not implement LZW (``.Z``) decompression,
-    so this falls back to ``uncompress`` or ``gzip``.
-    """
-    uncompress = shutil.which("uncompress")
-    if uncompress:
-        cmd = [uncompress, "-c", archive_file]
-    else:
-        gzip_exe = shutil.which("gzip")
-        if gzip_exe:
-            cmd = [gzip_exe, "-dc", archive_file]
-        else:
-            raise FileNotFoundError(
-                "Cannot decompress .Z archive: neither 'uncompress' nor 'gzip' was found."
-            )
-
-    basename = os.path.basename(archive_file)
-    decompressed_name = _strip_suffix(basename, ".Z") or basename
-    destination = os.path.join(os.getcwd(), decompressed_name)
-    if os.path.exists(destination) and os.path.samefile(archive_file, destination):
-        raise ValueError(
-            f"Cannot decompress {archive_file!r} in-place onto itself in {os.getcwd()!r}"
-        )
-
-    try:
-        with open(destination, "wb") as f_out:
-            subprocess.run(cmd, stdout=f_out, check=True)
-    except BaseException:
-        if os.path.exists(destination):
-            os.remove(destination)
-        raise
-
-
-def _untar_z(archive_file: str) -> None:
-    """Extract a legacy ``.tar.Z`` archive into the current working directory.
-
-    Python's standard library does not implement LZW (``.Z``) decompression,
-    so this falls back to the system ``tar`` executable.
-    """
-    tar_exe = shutil.which("tar")
-    if not tar_exe:
-        raise FileNotFoundError("Cannot extract .tar.Z archive: 'tar' executable was not found.")
-    subprocess.run([tar_exe, "-oxf", archive_file], check=True)
-
-
 def decompressor_for(path: str, extension: Optional[str] = None) -> Callable[[str], None]:
     """Get the appropriate decompressor callable for ``path``."""
     ext = _normalize_extension(extension)
@@ -273,9 +227,5 @@ def decompressor_for(path: str, extension: Optional[str] = None) -> Callable[[st
         return _bunzip2
     if ext == "xz":
         return _unxz
-    if ext == "Z":
-        return _uncompress_z
-    if ext in ("tar.Z", "TAR.Z"):
-        return _untar_z
 
     return _untar

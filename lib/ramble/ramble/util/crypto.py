@@ -99,7 +99,7 @@ class Checker:
 
     def __init__(self, hexdigest: str, block_size: int = 2**20) -> None:
         self.block_size: int = block_size
-        self.hexdigest: str = hexdigest
+        self.hexdigest: str = hexdigest.lower()
         self.sum: Optional[str] = None
         self.hash_fun: Callable[[], Any] = hash_fun_for_digest(hexdigest)
 

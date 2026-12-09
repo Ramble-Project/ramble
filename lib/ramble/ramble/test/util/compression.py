@@ -14,7 +14,6 @@ import io
 import lzma
 import os
 import stat
-import subprocess
 import sys
 import tarfile
 import zipfile
@@ -47,16 +46,13 @@ def _chdir(path):
         ("foo.tbz2", True),
         ("foo.tar.xz", True),
         ("foo.txz", True),
-        ("foo.tar.Z", True),
         ("foo.TAR.gz", True),
         ("foo.TAR.bz2", True),
         ("foo.TAR.xz", True),
-        ("foo.TAR.Z", True),
         ("foo.zip", True),
         ("foo.gz", True),
         ("foo.bz2", True),
         ("foo.xz", True),
-        ("foo.Z", True),
         ("foo.txt", False),
         ("foo.log", False),
         ("my_guitar", False),
@@ -80,16 +76,13 @@ def test_allowed_archive(path, expected):
         ("foo.tbz2", "tbz2"),
         ("foo.tar.xz", "tar.xz"),
         ("foo.txz", "txz"),
-        ("foo.tar.Z", "tar.Z"),
         ("foo.TAR.gz", "TAR.gz"),
         ("foo.TAR.bz2", "TAR.bz2"),
         ("foo.TAR.xz", "TAR.xz"),
-        ("foo.TAR.Z", "TAR.Z"),
         ("foo.zip", "zip"),
         ("foo.gz", "gz"),
         ("foo.bz2", "bz2"),
         ("foo.xz", "xz"),
-        ("foo.Z", "Z"),
         ("https://sourceforge.net/projects/foo/files/foo-1.0.tar.gz/download", "tar.gz"),
         ("https://sf.net/projects/foo/files/foo-1.0.tgz/download", "tgz"),
         ("foo.txt", None),
@@ -117,7 +110,6 @@ def test_extension_none_raises():
         ("buzz.gz", "buzz"),
         ("data.bz2", "data"),
         ("data.xz", "data"),
-        ("data.Z", "data"),
         ("foo.txt", "foo.txt"),
         ("foo.tarXgz", "foo.tarXgz"),
     ],
@@ -445,109 +437,23 @@ def test_zip_path_traversal_rejected(tmp_path, bad_member):
     assert not (tmp_path / "evil.txt").exists()
 
 
-def test_legacy_z_uncompress_fallback(tmp_path, monkeypatch):
-    archive_path = tmp_path / "legacy.txt.Z"
-    archive_path.write_bytes(b"fake-lzw")
+def test_decompress_stream_replaces_symlink_destination(tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_bytes(b"original content")
+
+    archive_path = tmp_path / "payload.txt.gz"
+    with gzip.open(str(archive_path), "wb") as f:
+        f.write(b"new decompressed content")
 
     extract_dir = tmp_path / "extract"
     extract_dir.mkdir()
-
-    calls = []
-
-    def fake_run(cmd, stdout=None, check=False):
-        calls.append((cmd, check))
-        stdout.write(b"decompressed z data")
-
-    monkeypatch.setattr(
-        compression.shutil, "which", lambda name: "/usr/bin/gzip" if name == "gzip" else None
-    )
-    monkeypatch.setattr(compression.subprocess, "run", fake_run)
+    dest_link = extract_dir / "payload.txt"
+    os.symlink(str(victim), str(dest_link))
 
     with _chdir(extract_dir):
         decompress = compression.decompressor_for(str(archive_path))
         decompress(str(archive_path))
 
-    assert calls == [(["/usr/bin/gzip", "-dc", str(archive_path)], True)]
-    assert (extract_dir / "legacy.txt").read_bytes() == b"decompressed z data"
-
-
-def test_legacy_z_uncompress_prefers_uncompress_and_cleans_up_on_error(tmp_path, monkeypatch):
-    archive_path = tmp_path / "legacy.txt.Z"
-    archive_path.write_bytes(b"fake-lzw")
-
-    extract_dir = tmp_path / "extract"
-    extract_dir.mkdir()
-
-    calls = []
-
-    def fake_run(cmd, stdout=None, check=False):
-        calls.append((cmd, check))
-        stdout.write(b"uncompress output")
-
-    monkeypatch.setattr(
-        compression.shutil,
-        "which",
-        lambda name: "/usr/bin/uncompress" if name == "uncompress" else "/usr/bin/gzip",
-    )
-    monkeypatch.setattr(compression.subprocess, "run", fake_run)
-
-    with _chdir(extract_dir):
-        decompress = compression.decompressor_for(str(archive_path))
-        decompress(str(archive_path))
-
-    assert calls == [(["/usr/bin/uncompress", "-c", str(archive_path)], True)]
-    assert (extract_dir / "legacy.txt").read_bytes() == b"uncompress output"
-
-    # Cleanup on failure
-    (extract_dir / "legacy.txt").unlink()
-
-    def fail_run(cmd, stdout=None, check=False):
-        raise subprocess.CalledProcessError(1, cmd)
-
-    monkeypatch.setattr(compression.subprocess, "run", fail_run)
-    with _chdir(extract_dir):
-        with pytest.raises(compression.DECOMPRESSION_ERRORS):
-            decompress(str(archive_path))
-    assert not (extract_dir / "legacy.txt").exists()
-
-
-def test_legacy_z_missing_tools_raises(tmp_path, monkeypatch):
-    archive_path = tmp_path / "legacy.txt.Z"
-    archive_path.write_bytes(b"fake-lzw")
-    monkeypatch.setattr(compression.shutil, "which", lambda name: None)
-
-    decompress = compression.decompressor_for(str(archive_path))
-    with pytest.raises(FileNotFoundError, match=r"\.Z"):
-        decompress(str(archive_path))
-
-
-def test_legacy_tar_z_fallback(tmp_path, monkeypatch):
-    archive_path = tmp_path / "legacy.tar.Z"
-    archive_path.write_bytes(b"fake-tar-z")
-
-    calls = []
-
-    def fake_run(cmd, check=False):
-        calls.append((cmd, check))
-
-    monkeypatch.setattr(
-        compression.shutil, "which", lambda name: "/usr/bin/tar" if name == "tar" else None
-    )
-    monkeypatch.setattr(compression.subprocess, "run", fake_run)
-
-    decompress = compression.decompressor_for(str(archive_path))
-    decompress(str(archive_path))
-    assert calls == [(["/usr/bin/tar", "-oxf", str(archive_path)], True)]
-
-    # Simulate failure to confirm subprocess.CalledProcessError is in DECOMPRESSION_ERRORS.
-    def fail_run(cmd, check=False):
-        raise subprocess.CalledProcessError(1, cmd)
-
-    monkeypatch.setattr(compression.subprocess, "run", fail_run)
-    with pytest.raises(compression.DECOMPRESSION_ERRORS):
-        decompress(str(archive_path))
-
-    # Missing tar raises FileNotFoundError (also in DECOMPRESSION_ERRORS via OSError).
-    monkeypatch.setattr(compression.shutil, "which", lambda name: None)
-    with pytest.raises(FileNotFoundError, match=r"\.tar\.Z"):
-        decompress(str(archive_path))
+    assert not os.path.islink(str(dest_link))
+    assert dest_link.read_bytes() == b"new decompressed content"
+    assert victim.read_bytes() == b"original content"

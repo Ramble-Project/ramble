@@ -105,6 +105,18 @@ def test_checker_invalid_digest():
         crypto.Checker("short")
 
 
+def test_checker_case_insensitive_hexdigest(tmp_path):
+    payload = b"uppercase hex digest check\n"
+    target = tmp_path / "payload.bin"
+    target.write_bytes(payload)
+
+    expected_lower = hashlib.sha256(payload).hexdigest()
+    checker = crypto.Checker(expected_lower.upper())
+    assert checker.hexdigest == expected_lower
+    assert checker.check(str(target)) is True
+    assert checker.sum == expected_lower
+
+
 @pytest.mark.parametrize("bits", [0, 1, 4, 7, 8, 9, 12, 16, 31, 63, 64, 160])
 def test_prefix_bits(bits):
     data = hashlib.sha1(b"ramble-stage-lock-test").digest()
