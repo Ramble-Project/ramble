@@ -1768,6 +1768,33 @@ ramble # Missing colon!
         main(["-w", workspace_name, "workspace", "remove", "-y"])
 
 
+@pytest.mark.parametrize(
+    "cli_args,expected_extra",
+    [
+        (["-c", "--readonly"], ["--readonly"]),
+        (["-c", "+10"], ["+10"]),
+        (["-c", "+10", "--readonly"], ["+10", "--readonly"]),
+        (["-c", "--readonly", "+10"], ["--readonly", "+10"]),
+        (["-c", "--cmd", "set number"], ["--cmd", "set number"]),
+        (["-c", "--", "-O", "-p"], ["-O", "-p"]),
+        (["-c", "--", "--", "-file"], ["--", "-file"]),
+        (["-c", "--readonly", "--", "-p"], ["--readonly", "-p"]),
+        (["-c", "--"], []),
+    ],
+)
+def test_edit_forwards_editor_args(
+    make_workspace_from_config, monkeypatch, cli_args, expected_extra
+):
+    ws, ws_name = make_workspace_from_config()
+    config_file = ramble.workspace.config_file(ws.root)
+
+    captured = []
+    monkeypatch.setattr(ramble.cmd.workspace, "editor", lambda *args: captured.extend(args))
+
+    workspace("edit", *cli_args, global_args=["-w", ws_name])
+    assert captured == [config_file] + expected_extra
+
+
 def test_dryrun_setup(workspace_name):
     global_args = ["-w", workspace_name]
     ws1 = ramble.workspace.create(workspace_name)
