@@ -16,6 +16,7 @@ import os
 import stat
 import sys
 import tarfile
+import types
 import zipfile
 
 import pytest
@@ -180,13 +181,25 @@ def test_decompress_tar_without_data_filter(tmp_path, monkeypatch):
         info.size = len(data)
         tf.addfile(info, io.BytesIO(data))
 
-    monkeypatch.delattr(tarfile, "data_filter", raising=False)
+    seen_calls = []
+    real_extractall = tarfile.TarFile.extractall
+
+    def legacy_extractall(self, path=".", members=None, *, numeric_owner=False):
+        seen_calls.append(path)
+        return real_extractall(self, path=path, members=members, numeric_owner=numeric_owner)
+
+    # Proxy tarfile without data_filter so real tarfile internals stay intact on Python 3.14+
+    tarfile_proxy = types.SimpleNamespace(open=tarfile.open, TarError=tarfile.TarError)
+    monkeypatch.setattr(compression, "tarfile", tarfile_proxy)
+    monkeypatch.setattr(tarfile.TarFile, "extractall", legacy_extractall)
 
     extract_dir = tmp_path / "extract"
     extract_dir.mkdir()
     with _chdir(extract_dir):
         decompress = compression.decompressor_for(str(archive_path))
         decompress(str(archive_path))
+    assert len(seen_calls) == 1
+    assert os.path.samefile(seen_calls[0], str(extract_dir))
     assert (extract_dir / "dir" / "file.txt").read_bytes() == b"legacy content"
 
 

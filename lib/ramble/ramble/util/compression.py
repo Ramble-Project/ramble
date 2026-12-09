@@ -18,7 +18,7 @@ import tarfile
 import zipfile
 import zlib
 from itertools import product
-from typing import Any, Callable, Iterable, List, Optional, Tuple, Type
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Type
 
 # Supported archive extensions.
 PRE_EXTS: List[str] = ["tar", "TAR"]
@@ -205,9 +205,11 @@ def _untar(archive_file: str) -> None:
     with tarfile.open(archive_file, "r:*") as tf:
         _validate_tar_members(tf.getmembers(), real_dest)
         if hasattr(tarfile, "data_filter"):
+            extract_kwargs: Dict[str, Any] = {"path": dest_dir, "filter": "data"}
+            filter_error: Any = getattr(tarfile, "FilterError", ())
             try:
-                tf.extractall(path=dest_dir, filter="data")
-            except tarfile.FilterError as exc:
+                tf.extractall(**extract_kwargs)
+            except filter_error as exc:
                 raise ValueError(str(exc)) from exc
         else:
             tf.extractall(path=dest_dir)
