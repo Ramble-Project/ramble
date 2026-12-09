@@ -164,14 +164,6 @@ class Workload:
             self.environment_variables[when_key] = []
         self.environment_variables[when_key].append(env_var)
 
-    def add_executable(self, executable: str):
-        """Add an executable to this workload
-
-        Args:
-            executable (str): Name of executable to add to this workload
-        """
-        self.executables.append(executable)
-
     def find_executable(self, exec_name: str):
         """Find an executable in this workload
 
