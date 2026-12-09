@@ -501,3 +501,83 @@ def test_define_version_variables_errors(workspace_name, workspace_deactivate):
                 "1",
                 global_args=global_args,
             )
+
+
+@pytest.mark.parametrize(
+    "repo_fixture,variant_arg,var_expr,expected_ver",
+    [
+        (
+            "mutable_mock_pkg_mans_repo",
+            "package_manager=info",
+            "{package_manager::info::version}",
+            "1.0",
+        ),
+        (
+            "mutable_mock_wms_repo",
+            "workflow_manager=info",
+            "{workflow_manager::info::version}",
+            "1.0",
+        ),
+    ],
+)
+def test_non_app_objects_use_preferred_version(
+    request,
+    workspace_name,
+    repo_fixture,
+    variant_arg,
+    var_expr,
+    expected_ver,
+):
+    """Non-application objects fall back to preferred_version when no @version is given."""
+    request.getfixturevalue(repo_fixture)
+    global_args = ["-w", workspace_name, "--overwrite-inventories"]
+
+    with ramble.workspace.create(workspace_name) as ws:
+        workspace(
+            "manage",
+            "experiments",
+            "versions@0.9",
+            "--wf",
+            "test_wl",
+            "-v",
+            "n_ranks=1",
+            "-v",
+            "n_nodes=1",
+            "-v",
+            "processes_per_node=1",
+            "-V",
+            variant_arg,
+            "--default-variable-value",
+            "1",
+            global_args=global_args,
+        )
+
+        workspace(
+            "manage",
+            "modifiers",
+            "--add",
+            "--scope",
+            "workspace",
+            "--name",
+            "versions-mod",
+            global_args=global_args,
+        )
+
+        exec_tpl = os.path.join(ws.config_dir, "execute_experiment.tpl")
+        with open(exec_tpl, "a+", encoding="utf-8") as f:
+            f.write("{command}\n")
+            f.write("mod version: {modifier::versions-mod::version}\n")
+            f.write(f"obj version: {var_expr}\n")
+
+        workspace("setup", "--dry-run", global_args=global_args)
+
+        exec_script = os.path.join(
+            ws.experiment_dir, "versions@0.9", "test_wl", "generated", "execute_experiment"
+        )
+
+        with open(exec_script, encoding="utf-8") as f:
+            data = f.read()
+            assert "mod version: 2.0" in data
+            assert "MOD_ENV_VAR_SET_2.0" in data
+            assert "MOD_ENV_VAR_SET_1.0" not in data
+            assert f"obj version: {expected_ver}" in data
