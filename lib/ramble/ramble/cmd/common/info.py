@@ -58,6 +58,7 @@ obj_attribute_map = {
     "default_mode": "default_usage_mode",
     "variable_modifications": None,
     "executable_modifiers": None,
+    "executable_monitors": None,
     "env_var_modifications": None,
     "required_vars": None,
     "package_manager_requirements": None,
@@ -236,6 +237,8 @@ def _print_verbose_dict_attr(internal_attr, pattern="*", indentation=(" " * 4)):
                             f_type = FomType.from_value(sub_val)
                             if f_type:
                                 sub_val = f_type
+                    elif callable(sub_val) and hasattr(sub_val, "__name__"):
+                        sub_val = f"{sub_val.__name__}()"
                     color_sub_name = color.nested_1(sub_name)
                     color.cprint(f"{indentation}{color_sub_name}: {sub_val}")
             color.cprint("")

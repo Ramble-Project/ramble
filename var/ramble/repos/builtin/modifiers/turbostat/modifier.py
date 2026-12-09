@@ -6,9 +6,6 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-import re
-
-import ramble.util.shell_utils
 from ramble.modkit import *
 from ramble.util.executable import CommandExecutable
 
@@ -91,56 +88,32 @@ class Turbostat(BasicModifier):
         ]
 
     def apply_turbostat(self, exe_name, exe, app_inst=None):
-        pre_cmds = []
-        post_cmds = []
+        interval = self.expander.expand_var_name("turbostat_interval")
+        interval_arg = f" -i {interval}" if interval else ""
 
-        exe_regex = self.expander.expand_var_name("apply_turbostat_exe_regex")
-        applicable = exe_regex and re.match(exe_regex, exe_name)
+        pre_cmds, post_cmds = self.build_executable_monitor(
+            executable_name=exe_name,
+            name="turbostat",
+            command=f"{{sudo_prefix}}{{turbostat_path}} -S{interval_arg}",
+            log="{turbostat_log}",
+            executable_name_regex="{apply_turbostat_exe_regex}",
+            append=True,
+            stop_signal="INT",
+            kill_prefix="{sudo_prefix}",
+        )
 
-        if applicable:
-            shell = ramble.config.get("config:shell")
-            last_pid_str = ramble.util.shell_utils.last_pid_var(shell)
-
-            # Check if interval is set
-            interval = self.expander.expand_var_name("turbostat_interval")
-            interval_arg = f"-i {interval}" if interval else ""
-
-            # Start turbostat in summary mode in the background
-            pre_cmds.append(
-                CommandExecutable(
-                    f"start-turbostat-{exe_name}",
-                    template=[
-                        f'echo "turbostat results for executable: {exe_name}" >> "{{turbostat_log}}"',
-                        f'{{sudo_prefix}}{{turbostat_path}} -S {interval_arg} >> "{{turbostat_log}}" 2>&1 &',
-                        f"turbostat_pid={last_pid_str}",
-                    ],
-                    mpi=False,
-                    redirect="",
-                    output_capture="",
-                ),
+        if pre_cmds:
+            header = CommandExecutable(
+                f"turbostat-header-{exe_name}",
+                template=[
+                    f'echo "turbostat results for executable: {exe_name}"'
+                    ' >> "{turbostat_log}"',
+                ],
+                mpi=False,
+                redirect="",
+                output_capture="",
             )
-
-            # Kill turbostat daemon after the experiment executable completes
-            post_cmds.append(
-                CommandExecutable(
-                    f"stop-turbostat-{exe_name}",
-                    template=[
-                        r"""
-if ps -p "$turbostat_pid" > /dev/null; then
-    child_pids=$(pgrep -P "$turbostat_pid")
-    if [ -n "$child_pids" ]; then
-        {sudo_prefix}kill -INT $child_pids 2>/dev/null
-    fi
-    {sudo_prefix}kill -INT "$turbostat_pid" 2>/dev/null
-fi
-{sudo_prefix}pkill -INT -f "{turbostat_path} -S.*{turbostat_log}" 2>/dev/null
-                        """.strip(),
-                    ],
-                    mpi=False,
-                    redirect="",
-                    output_capture="",
-                )
-            )
+            pre_cmds.insert(0, header)
 
         return pre_cmds, post_cmds
 
