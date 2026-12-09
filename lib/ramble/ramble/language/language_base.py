@@ -76,7 +76,7 @@ def get_preferred_version(obj: Any) -> Optional[Any]:
 
 
 def set_preferred_version(obj: Any, value: Optional[Any]) -> None:
-    """Set the preferred version in ``obj.known_versions``."""
+    """Replace the preferred version in ``obj.known_versions`` (or clear it if ``None``)."""
     if not hasattr(obj, "known_versions"):
         return
     if not isinstance(obj, type):
@@ -92,10 +92,12 @@ def set_preferred_version(obj: Any, value: Optional[Any]) -> None:
             value.preferred = True
         except (AttributeError, TypeError):
             pass
-        ver_key = getattr(value, "version_num", None) or getattr(value, "version_number", None)
-        if not ver_key:
-            ver_attr = getattr(value, "version", None)
-            ver_key = str(ver_attr) if ver_attr is not None else str(value)
+        ver_key = (
+            getattr(value, "version_num", None)
+            or getattr(value, "version_number", None)
+            or getattr(value, "version", None)
+            or value
+        )
         obj.known_versions[str(ver_key)] = value
 
 

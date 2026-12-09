@@ -368,8 +368,8 @@ def test_subclass_preferred_version_override():
 
 
 def test_preferred_version_setter_isolation_and_string_keys():
-    """Setting preferred_version on an instance must not mutate class-owned
-    ObjectVersion objects and must store string keys in known_versions.
+    """Setting preferred_version must not mutate foreign ObjectVersion objects
+    and must store string keys in known_versions.
     """
     from packaging.version import Version as Pep440Version
 

@@ -451,10 +451,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
             else:
                 pref_ver = obj.preferred_version
                 if pref_ver is not None:
-                    obj.set_version(
-                        version=pref_ver,
-                        description=f"{obj_name} {pref_ver}",
-                    )
+                    obj.set_version(version=pref_ver)
             return obj
         except ramble.repository.UnknownObjectError:
             singular = ramble.repository.type_definitions[object_type][
@@ -1624,10 +1621,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
             else:
                 pref_ver = mod_inst.preferred_version
                 if pref_ver is not None:
-                    mod_inst.set_version(
-                        version=pref_ver,
-                        description=f"{mod_name} {pref_ver}",
-                    )
+                    mod_inst.set_version(version=pref_ver)
 
             mod_inst.inherit_from_application(self)
             mod_inst.modify_experiment(self)
