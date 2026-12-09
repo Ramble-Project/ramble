@@ -285,19 +285,39 @@ def test_workspace_input_cache_dir(tmpdir):
     """Verify directory-based input cache hits and invalidation."""
     ws_dir = str(tmpdir.join("ws"))
     staged_dir = tmpdir.mkdir("staged_dir")
-    staged_dir.join("a.txt").write("hello")
+    file_a = staged_dir.join("a.txt")
+    file_a.write("hello")
+    nested_file = staged_dir.mkdir("sub").join("nested.txt")
+    nested_file.write("v1")
 
     ws = workspace.Workspace(ws_dir, False)
     ws.update_input_cache("/in/dir", str(staged_dir), "file:///a.tar.gz", "abc", True, "tar.gz")
     assert os.path.isfile(ws.input_cache_path)
 
-    # Reload from disk: matching config and directory entries hit the cache
+    # Reload from disk: matching config and directory state hit the cache
     ws_reload = workspace.Workspace(ws_dir, False)
     assert ws_reload.check_input_cache("/in/dir", "file:///a.tar.gz", "abc", True, "tar.gz")
 
-    # Unknown path, changed digest, or modified directory entries miss the cache
+    # Unknown path or changed digest miss the cache
     assert not ws_reload.check_input_cache("/other", "file:///a.tar.gz", "abc", True, "tar.gz")
     assert not ws_reload.check_input_cache("/in/dir", "file:///a.tar.gz", "xyz", True, "tar.gz")
+
+    # Modifying an existing top-level file misses the cache
+    file_a.write("hello modified")
+    assert not ws_reload.check_input_cache("/in/dir", "file:///a.tar.gz", "abc", True, "tar.gz")
+
+    # Re-caching and then modifying a nested file misses the cache
+    ws_reload.update_input_cache(
+        "/in/dir", str(staged_dir), "file:///a.tar.gz", "abc", True, "tar.gz"
+    )
+    assert ws_reload.check_input_cache("/in/dir", "file:///a.tar.gz", "abc", True, "tar.gz")
+    nested_file.write("v2-longer")
+    assert not ws_reload.check_input_cache("/in/dir", "file:///a.tar.gz", "abc", True, "tar.gz")
+
+    # Re-caching and then adding a new file misses the cache
+    ws_reload.update_input_cache(
+        "/in/dir", str(staged_dir), "file:///a.tar.gz", "abc", True, "tar.gz"
+    )
     staged_dir.join("b.txt").write("world")
     assert not ws_reload.check_input_cache("/in/dir", "file:///a.tar.gz", "abc", True, "tar.gz")
 

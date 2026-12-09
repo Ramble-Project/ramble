@@ -2935,12 +2935,25 @@ cd "{experiment_run_dir}"
         if not target_path or not os.path.exists(target_path):
             return None
         if os.path.isdir(target_path):
-            entries = sorted(os.listdir(target_path))
-            if not entries:
+            dir_state = []
+            for root, dirs, files in os.walk(target_path):
+                for d in dirs:
+                    rel_path = os.path.relpath(os.path.join(root, d), target_path)
+                    dir_state.append((rel_path, "dir", 0, 0))
+                for f in files:
+                    f_path = os.path.join(root, f)
+                    try:
+                        st = os.lstat(f_path)
+                    except OSError:
+                        return None
+                    rel_path = os.path.relpath(f_path, target_path)
+                    dir_state.append((rel_path, "file", st.st_size, st.st_mtime_ns))
+            if not dir_state:
                 return None
+            dir_state.sort()
             return {
                 "type": "dir",
-                "entries_hash": ramble.util.hashing.hash_json(entries),
+                "state_hash": ramble.util.hashing.hash_json(dir_state),
             }
         if os.path.isfile(target_path):
             st = os.stat(target_path)
