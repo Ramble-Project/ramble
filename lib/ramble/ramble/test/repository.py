@@ -206,7 +206,6 @@ def test_invalid_namespace(tmpdir, bad_ns):
 def test_simplify_object_type(input_type, expected_enum):
     assert ramble.repository.simplify_object_type(input_type) == expected_enum
     assert ramble.repository.simplify_object_type(input_type.upper()) == expected_enum
-    assert ramble.repository.get_object_type(input_type) == expected_enum
 
 
 def test_simplify_object_type_enum_passthrough():

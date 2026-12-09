@@ -19,8 +19,6 @@ to download inputs directly from a mirror (e.g., on an intranet).
 import collections
 import os.path
 
-import ruamel.yaml.error as yaml_error
-
 from llnl.util.compat import Mapping
 
 import ramble.config
@@ -29,7 +27,6 @@ import ramble.fetch_strategy as fs
 from ramble.util.logger import logger
 
 import spack.url
-import spack.util.spack_yaml
 from spack.util.spack_yaml import syaml_dict
 
 
@@ -61,14 +58,6 @@ class Mirror:
 
     def __eq__(self, other):
         return self._fetch_url == other._fetch_url and self._push_url == other._push_url
-
-    @staticmethod
-    def from_yaml(stream, name=None):
-        try:
-            data = spack.util.spack_yaml.load(stream)
-            return Mirror.from_dict(data, name)
-        except yaml_error.MarkedYAMLError as e:
-            raise MirrorError(f"error parsing YAML mirror: {e}") from e
 
     @staticmethod
     def from_dict(d, name=None):

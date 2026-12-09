@@ -1323,15 +1323,9 @@ def default_modify_scope(section="config"):
     priority scope.
 
     Arguments:
-        section (bool): Section for which to get the default scope.
-            If this is not 'experiments', a general (non-workspace) scope is
-            used.
+        section (str): Section for which to get the default scope.
     """
-    # TODO Ensure the correct scoping for different sections.
-    if section == "experiments":
-        return ramble.config.config.highest_precedence_scope().name
-    else:
-        return ramble.config.config.highest_precedence_non_platform_scope().name
+    return ramble.config.config.highest_precedence_non_platform_scope().name
 
 
 def default_list_scope():
