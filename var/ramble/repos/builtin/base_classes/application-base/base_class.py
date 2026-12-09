@@ -1881,9 +1881,15 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
 
                 for dep in deprecation_list:
                     msg = dep["message"]
-                    expanded_msg = (
-                        expander.expand_var(msg) if msg is not None else None
-                    )
+                    expanded_msg = None
+                    if msg is not None:
+                        try:
+                            expanded_msg = expander.expand_var(msg)
+                        except Exception as e:
+                            logger.debug(
+                                f"Failed to expand deprecation message '{msg}': {e}"
+                            )
+                            expanded_msg = msg
                     ramble.util.deprecations.emit_deprecation_warning(
                         obj_name=obj.name,
                         obj_type=getattr(obj, "origin_type", "object"),

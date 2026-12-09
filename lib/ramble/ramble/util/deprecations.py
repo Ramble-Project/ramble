@@ -68,18 +68,41 @@ def evaluate_deprecation_status(
     Returns:
         Tuple[bool, bool]: ``(is_deprecated, is_unsupported)``.
     """
-    from packaging.version import Version
+    if deprecated_in is None and removed_in is None:
+        return True, False
+
+    from packaging.version import InvalidVersion, Version
 
     ver_str = str(ramble.ramble_version) if current_version is None else str(current_version)
-    cur_ver = Version(ver_str)
+    try:
+        cur_ver = Version(ver_str)
+    except InvalidVersion:
+        logger.debug(
+            f"Unable to parse current version '{ver_str}' while evaluating deprecation status."
+        )
+        return False, False
 
-    if removed_in is not None and cur_ver >= Version(removed_in):
-        return False, True
+    if removed_in is not None:
+        try:
+            if cur_ver >= Version(removed_in):
+                return False, True
+        except InvalidVersion:
+            logger.debug(
+                f"Unable to parse removed_in version '{removed_in}' "
+                "while evaluating deprecation status."
+            )
 
     if deprecated_in is not None:
-        if cur_ver >= Version(deprecated_in):
-            return True, False
-        return False, False
+        try:
+            if cur_ver >= Version(deprecated_in):
+                return True, False
+            return False, False
+        except InvalidVersion:
+            logger.debug(
+                f"Unable to parse deprecated_in version '{deprecated_in}' "
+                "while evaluating deprecation status."
+            )
+            return False, False
 
     return True, False
 

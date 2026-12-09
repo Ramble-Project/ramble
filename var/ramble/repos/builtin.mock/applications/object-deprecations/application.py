@@ -51,6 +51,12 @@ class ObjectDeprecations(ExecutableApplication):
         values=[True, False],
         description="Trigger bad when expression",
     )
+    variant(
+        "bad_msg_dep",
+        default=False,
+        values=[True, False],
+        description="Trigger deprecation with unexpandable message",
+    )
 
     with when("@:1.0"):
         deprecate(
@@ -93,3 +99,10 @@ class ObjectDeprecations(ExecutableApplication):
 
     with when("+bad_when"):
         deprecate(deprecated_in="0.7.0", when="1 is 1")
+
+    with when("+bad_msg_dep"):
+        deprecate(
+            deprecated_in="0.7.0",
+            removed_in="99.0.0",
+            msg="See {1 is 1} for details.",
+        )

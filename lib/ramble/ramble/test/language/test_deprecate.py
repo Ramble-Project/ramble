@@ -444,3 +444,62 @@ def test_all_builtin_deprecations_not_expired():
                         deprecation_entry=dep,
                         warn_user=False,
                     )
+
+
+@pytest.mark.parametrize(
+    "deprecated_in,removed_in,current_version,expected",
+    [
+        ("0.7.0", "0.8.0", "custom-dev-build", (False, False)),
+        (None, None, "custom-dev-build", (True, False)),
+        ("0.7.0", "not-a-version", "0.7.0", (True, False)),
+        ("0.8.0", "not-a-version", "0.7.0", (False, False)),
+        ("not-a-version", None, "0.7.0", (False, False)),
+        ("not-a-version", "0.8.0", "0.8.0", (False, True)),
+        ("not-a-version", "0.8.0", "0.7.0", (False, False)),
+    ],
+)
+def test_evaluate_deprecation_status_invalid_versions(
+    deprecated_in, removed_in, current_version, expected
+):
+    assert (
+        ramble.util.deprecations.evaluate_deprecation_status(
+            deprecated_in=deprecated_in,
+            removed_in=removed_in,
+            current_version=current_version,
+        )
+        == expected
+    )
+
+
+@deprecation.fail_if_not_removed
+def test_deprecate_message_expansion_failure_fallback(
+    make_workspace_from_config, mutable_mock_apps_repo
+):
+    config_str = """
+ramble:
+  variables:
+    mpi_command: ''
+    batch_submit: '{execute_experiment}'
+    n_ranks: '1'
+    n_nodes: '1'
+    processes_per_node: '1'
+  variants:
+    bad_msg_dep: True
+  applications:
+    object-deprecations:
+      workloads:
+        current_wl:
+          experiments:
+            test_exp: {}
+"""
+    _, ws_name = make_workspace_from_config(config_str)
+    out = workspace("info", global_args=["-w", ws_name])
+
+    assert (
+        out.count(
+            "The 'object-deprecations' application (when +bad_msg_dep) "
+            "is deprecated as of v0.7.0 and will be removed in v99.0.0. "
+            "See {1 is 1} for details."
+        )
+        == 1
+    )
