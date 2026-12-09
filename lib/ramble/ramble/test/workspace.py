@@ -357,3 +357,24 @@ def test_workspace_input_cache_edge_cases(tmpdir):
     with open(ws.input_cache_path, "w", encoding="utf-8") as f:
         f.write("{invalid-json")
     assert not ws.check_input_cache("/in/dir", "file:///a.tar.gz", None, True, "tar.gz")
+
+
+def test_workspace_input_cache_merges_updates(tmpdir):
+    """Verify updates from separate Workspace instances do not clobber each other."""
+    ws_dir = str(tmpdir.join("ws"))
+    file_a = tmpdir.join("a.cfg")
+    file_a.write("a=1")
+    file_b = tmpdir.join("b.cfg")
+    file_b.write("b=2")
+
+    ws_a = workspace.Workspace(ws_dir, False)
+    ws_b = workspace.Workspace(ws_dir, False)
+    # Prime ws_b's in-memory cache before ws_a writes to disk
+    assert not ws_b.check_input_cache("/in/b", "file:///b.cfg", "d2", False, None)
+
+    ws_a.update_input_cache("/in/a", str(file_a), "file:///a.cfg", "d1", False, None)
+    ws_b.update_input_cache("/in/b", str(file_b), "file:///b.cfg", "d2", False, None)
+
+    ws_reload = workspace.Workspace(ws_dir, False)
+    assert ws_reload.check_input_cache("/in/a", "file:///a.cfg", "d1", False, None)
+    assert ws_reload.check_input_cache("/in/b", "file:///b.cfg", "d2", False, None)
