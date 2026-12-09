@@ -10,9 +10,9 @@ import ramble.mirror
 import ramble.util.web as web_util
 from ramble.cmd.common import arguments
 from ramble.util.logger import logger
+from ramble.util.ramble_yaml import ryaml_dict
 
 import spack.util.url as url_util
-from spack.util.spack_yaml import syaml_dict
 
 description = "manage mirrors (inputs)"
 section = "config"
@@ -48,7 +48,9 @@ def setup_parser(subparser):
     # Add
     add_parser = sp.add_parser("add", help=mirror_add.__doc__, description=mirror_add.__doc__)
     add_parser.add_argument("name", help="mnemonic name for mirror", metavar="mirror")
-    add_parser.add_argument("url", help="url of mirror directory from 'ramble mirror create'")
+    add_parser.add_argument(
+        "url", help="url of mirror directory (e.g., created by 'ramble workspace mirror')"
+    )
     add_parser.add_argument(
         "--scope",
         choices=scopes,
@@ -74,7 +76,9 @@ def setup_parser(subparser):
         "set-url", help=mirror_set_url.__doc__, description=mirror_set_url.__doc__
     )
     set_url_parser.add_argument("name", help="mnemonic name for mirror", metavar="mirror")
-    set_url_parser.add_argument("url", help="url of mirror directory from 'ramble mirror create'")
+    set_url_parser.add_argument(
+        "url", help="url of mirror directory (e.g., created by 'ramble workspace mirror')"
+    )
     set_url_parser.add_argument(
         "--push", action="store_true", help="set only the URL used for uploading new resources"
     )
@@ -113,7 +117,7 @@ def mirror_set_url(args):
     url = url_util.format(args.url)
     mirrors = ramble.config.get("mirrors", scope=args.scope)
     if not mirrors:
-        mirrors = syaml_dict()
+        mirrors = ryaml_dict()
 
     if args.name not in mirrors:
         logger.die(f"No mirror found with name {args.name}.")
@@ -147,7 +151,7 @@ def mirror_set_url(args):
         for mirror_name, mirror_url in mirrors.items()
     ]
 
-    mirrors = syaml_dict(items)
+    mirrors = ryaml_dict(items)
     ramble.config.set("mirrors", mirrors, scope=args.scope)
 
     if changes_made:

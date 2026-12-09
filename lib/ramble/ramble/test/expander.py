@@ -125,6 +125,10 @@ def build_variant_set():
         ('"foo123" not in "{env_name}"', "True", set(), 1),
         ('"foo" not in "{env_name}"', "False", set(), 1),
         ('"{env_name}"[:{max_len}:1]', "spack_foo", set(), 1),
+        ('"abcdef"[::-1]', "fedcba", set(), 1),
+        ('"abcdef"[3::-1]', "dcba", set(), 1),
+        ('"abcdef"[:1:-1]', "fedc", set(), 1),
+        ('"abcdef"[::-2]', "fdb", set(), 1),
         ("not_a_slice[0]", "not_a_slice[0]", set(), 1),
         ("not_a_valid_slice[0:a]", "not_a_valid_slice[0:a]", set(), 1),
         ("{test_dict}", "{'test_key1': 'test_val1', 'test_key2': 'test_val2'}", set(), 1),
@@ -250,6 +254,16 @@ def test_expansions(input, output, no_expand_vars, passes):
         ("-5 % 3", 1, set(), 1),
         ("2 and 1", 1, set(), 1),
         ("2 or 1", 2, set(), 1),
+        ("0 and (1 / 0)", 0, set(), 1),
+        ("2 or (1 / 0)", 2, set(), 1),
+        ("0 != 0 and 10 / 0 > 1", False, set(), 1),
+        ("0 == 0 or 10 / 0 > 1", True, set(), 1),
+        ("True and False and (1 / 0)", False, set(), 1),
+        ("False or True or (1 / 0)", True, set(), 1),
+        ("False or 0", 0, set(), 1),
+        ("1 < 2 < 3", True, set(), 1),
+        ("1 > 2 < (1 / 0)", False, set(), 1),
+        ("1 < 2 > 3 < (1 / 0)", False, set(), 1),
         ("randrange(2, 3, 1)", 2, set(), 1),
         ("randint(3, 3)", 3, set(), 1),
         ("~0", -1, set(), 1),
@@ -607,3 +621,56 @@ def test_ramble_version_and_version_expansions(expr, expected_str, expected_type
     assert expander.expand_var(expr, typed=True) == expected_typed
     if isinstance(expected_typed, bool):
         assert expander.evaluate_predicate(expr) is expected_typed
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        # Multi-colon expressions (bash slicing, compact JSON, slice + format spec)
+        "${VAR:1:3}",
+        "${FOO:0:4}",
+        "${application_name:1:3}",
+        '{"a":2,"b":3}',
+        "{application_name[1:3]:>5}",
+        "{a:b:3}",
+        # Undefined variables with valid Python string format specs
+        "${VAR:5}",
+        "${VAR:0}",
+        "{VAR:0>5}",
+        "{VAR:.2}",
+        "{VAR:s}",
+        "{ns::missing:03d}",
+        # Unresolved nested placeholders or non-formattable values in format specs
+        "{VAR:{missing_w}}",
+        "{application_name:{missing_w}}",
+        "{n_ranks:{missing_w}}",
+        "{n_ranks:{value}}",
+        "{n_ranks:{}<5}",
+        "{test_dict:05d}",
+    ],
+)
+def test_format_spec_passthrough_and_strict_mode(expr):
+    expander = ramble.expander.Expander(exp_dict(), None)
+
+    assert expander.expand_var(expr, allow_passthrough=True) == expr
+    with pytest.raises(ramble.expander.RambleSyntaxError):
+        expander.expand_var(expr, allow_passthrough=False)
+
+
+@pytest.mark.parametrize(
+    "expr,expected",
+    [
+        ("{n_ranks:05d}", "00004"),
+        ("{test::var:>8}", "   value"),
+        ("{n_ranks:{n_nodes}}", " 4"),
+        ("{n_ranks:0{n_nodes}d}", "04"),
+        ("{42:05d}", "00042"),
+        ("{'hi':>5}", "   hi"),
+        ("{{n_ranks}*3:05d}", "00012"),
+        ("{str_upper('hi'):>5}", "   HI"),
+    ],
+)
+def test_format_spec_valid_cases(expr, expected):
+    expander = ramble.expander.Expander(exp_dict(), None)
+
+    assert expander.expand_var(expr, allow_passthrough=False) == expected

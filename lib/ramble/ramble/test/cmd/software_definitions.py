@@ -121,3 +121,9 @@ def test_software_definitions_skips_broken_objects(monkeypatch, raised_error):
 
     monkeypatch.setattr(app_path, "get", mock_get)
     software_defs()
+
+
+def test_software_definitions_rejects_unknown_args(monkeypatch):
+    out = software_defs("--error-on-conflicts", fail_on_error=False)
+    assert software_defs.returncode != 0
+    assert "unrecognized arguments: --error-on-conflicts" in out

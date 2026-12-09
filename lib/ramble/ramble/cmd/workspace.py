@@ -16,7 +16,6 @@ from typing import Callable, Dict
 
 import deprecation
 
-from llnl.util import tty
 from llnl.util.tty.colify import colified, colify
 
 import ramble.cmd
@@ -111,7 +110,7 @@ def workspace_activate_setup_parser(subparser):
         action="store_const",
         dest="shell",
         const="bat",
-        help="print bat commands to activate the environment",
+        help="print bat commands to activate the workspace",
     )
 
     subparser.add_argument(
@@ -273,14 +272,14 @@ def workspace_deactivate_setup_parser(subparser):
         action="store_const",
         dest="shell",
         const="fish",
-        help="print fish commands to activate the workspace",
+        help="print fish commands to deactivate the workspace",
     )
     shells.add_argument(
         "--bat",
         action="store_const",
         dest="shell",
         const="bat",
-        help="print bat commands to activate the environment",
+        help="print bat commands to deactivate the workspace",
     )
 
 
@@ -467,7 +466,7 @@ def workspace_remove_setup_parser(subparser):
 def workspace_remove(args):
     """Remove a *named* workspace.
 
-    This removes an environment managed by Ramble. Directory workspaces
+    This removes a workspace managed by Ramble. Directory workspaces
     should be removed manually.
     """
     read_workspaces = []
@@ -478,7 +477,7 @@ def workspace_remove(args):
     logger.debug(f"Removal args: {args}")
 
     if not args.yes_to_all:
-        answer = tty.get_yes_or_no(
+        answer = logger.get_yes_or_no(
             "Really remove %s %s?"
             % (
                 string.plural(len(args.rm_wrkspc), "workspace", show_n=False),
@@ -1570,10 +1569,14 @@ def workspace_edit(args, unknown_args):
         for f in edit_files:
             print(f)
     else:
+        remainder_args = list(args.editor_args or [])
+        if remainder_args and remainder_args[0] == "--":
+            remainder_args = remainder_args[1:]
+        extra_args = list(unknown_args or []) + remainder_args
+        if extra_args:
+            logger.debug(f"Passing {extra_args} to editor...")
+        edit_files += extra_args
         try:
-            if unknown_args:
-                logger.debug(f"Passing {unknown_args} to editor...")
-            edit_files += unknown_args or []
             editor(*edit_files)
         except (TypeError, OSError):
             logger.die("No valid editor was found.")
@@ -1612,6 +1615,16 @@ def workspace_archive_setup_parser(subparser):
         "--include-secrets",
         action="store_true",
         help="If set, secrets are included in the archive. Default is false",
+    )
+
+    subparser.add_argument(
+        "--include-utilities",
+        action="store_true",
+        help=(
+            "If set, bootstrapped utilities are included in the archive "
+            "(excluding paths matched by utility archive_exclude directives). "
+            "Default is false"
+        ),
     )
 
     subparser.add_argument(
@@ -1656,6 +1669,7 @@ def workspace_archive(args):
         archive_prefix=args.archive_prefix,
         upload_url=args.upload_url,
         include_secrets=args.include_secrets,
+        include_utilities=args.include_utilities,
         archive_patterns=archive_patterns,
     )
 

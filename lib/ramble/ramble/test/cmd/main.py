@@ -6,12 +6,15 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
+import os
 import signal
 
 import pytest
 
+import ramble
 import ramble.error
 import ramble.main
+import ramble.paths
 
 pytestmark = pytest.mark.usefixtures("mutable_config", "workspace_deactivate")
 
@@ -38,6 +41,16 @@ def test_global_version(flag, capsys):
     captured = capsys.readouterr()
     assert ret == 0
     assert str(ramble.ramble_version) in captured.out
+
+
+def test_pyproject_version_matches_ramble_version():
+    pyprojecttoml = pytest.importorskip("setuptools.config.pyprojecttoml")
+
+    pyproject_path = os.path.join(ramble.paths.prefix, "pyproject.toml")
+    raw_config = pyprojecttoml.load_file(pyproject_path)
+    config = pyprojecttoml.expand_configuration(raw_config, root_dir=ramble.paths.prefix)
+
+    assert config["project"]["version"] == ramble.ramble_version
 
 
 @pytest.mark.parametrize("flag", ["-h", "--help"])

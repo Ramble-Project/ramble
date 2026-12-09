@@ -26,11 +26,10 @@ Would translate to `foo.bar.baz = 1.0` in Ramble syntax.
 from collections import deque
 from typing import Any, Dict, Union
 
-from ruamel import yaml
+from ruamel.yaml.error import YAMLError
 
+import ramble.util.ramble_yaml as ryaml
 from ramble.util.logger import logger
-
-import spack.util.spack_yaml as syaml
 
 
 def read_config_file(conf_path: str):
@@ -45,8 +44,8 @@ def read_config_file(conf_path: str):
     with open(conf_path, encoding="utf-8") as base_conf:
         logger.debug(f"Reading config from {conf_path}")
         try:
-            config_dict = syaml.load(base_conf)
-        except yaml.YAMLError:
+            config_dict = ryaml.load(base_conf)
+        except YAMLError:
             logger.die(f"YAML Error: Failed to load data from {conf_path}")
 
     return config_dict

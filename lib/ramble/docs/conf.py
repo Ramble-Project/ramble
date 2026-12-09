@@ -24,7 +24,6 @@ link_name = os.path.abspath("_ramble_root")
 if not os.path.exists(link_name):
     os.symlink(os.path.abspath("../../.."), link_name, target_is_directory=True)
 
-sys.path.insert(0, os.path.abspath("_ramble_root/lib/ramble/external"))
 sys.path.append(os.path.abspath("_ramble_root/lib/ramble/"))
 
 import ramble  # noqa: E402
@@ -248,7 +247,7 @@ nitpick_ignore = [
     ("py:class", "spack.util.environment.EnvironmentModifications"),
     ("py:class", "spack.util.executable.Executable"),
     ("py:class", "spack.util.pattern.Composite"),
-    ("py:class", "spack.util.spack_yaml.OrderedLineLoader"),
+    ("py:class", "ramble.util.ramble_yaml.OrderedLineLoader"),
     ("py:class", "ramble.keywords.type"),
     ("py:class", "ramble.keywords.level"),
     ("py:class", "ramble.cmd.common.info.formats"),
@@ -299,18 +298,18 @@ html_theme_options = {"logo_only": True}
 
 # The name of an image file (relative to this directory) to place at the top
 # of the sidebar.
-# html_logo = "_ramble_root/share/ramble/logo/ramble-logo-white-text.svg"
+html_logo = "_ramble_root/share/ramble/logo/ramble-logo-full-white.svg"
 
 # The name of an image file (within the static path) to use as favicon of the
 # docs.  This file should be a Windows icon file (.ico) being 16x16 or 32x32
 # pixels large.
-# html_favicon = "_ramble_root/share/ramble/logo/favicon.ico"
+html_favicon = "_ramble_root/share/ramble/logo/favicon.ico"
 
 # Add any paths that contain custom static files (such as style sheets) here,
 # relative to this directory. They are copied after the builtin static files,
 # so a file named "default.css" will overwrite the builtin "default.css".
 html_static_path = ["_static"]
-html_css_files = ["tutorial_navigator.css"]
+html_css_files = ["custom.css", "tutorial_navigator.css"]
 html_js_files = ["tutorial_data.js", "tutorial_navigator.js"]
 
 # If not '', a 'Last updated on:' timestamp is inserted at every page bottom,

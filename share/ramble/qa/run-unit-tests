@@ -103,7 +103,9 @@ if [[ "$PUSH_CODECOV" ]]; then
 
   echo "Processing codecov upload for commit $COMMIT_SHA"
 
-  UPLOAD_ARGS="-C $COMMIT_SHA --git-service github --slug Ramble-Project/ramble"
+  # Scope coverage file discovery to tests-coverage/ (matches pyproject.toml)
+  # so codecovcli does not upload unrelated repo files such as codecov.tf.
+  UPLOAD_ARGS="-C $COMMIT_SHA --git-service github --slug Ramble-Project/ramble --dir tests-coverage"
   if [[ -n "$PR_NUMBER" ]]; then
     UPLOAD_ARGS="$UPLOAD_ARGS --pr $PR_NUMBER"
     echo "Comparing against base branch: origin/$TARGET_BRANCH"

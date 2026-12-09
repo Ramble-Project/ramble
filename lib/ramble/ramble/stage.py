@@ -26,7 +26,7 @@ import ramble.caches
 import ramble.error
 import ramble.fetch_strategy as fs
 import ramble.mirror
-import ramble.util.lock
+import ramble.util.lock as lk
 from ramble.util.logger import logger
 
 import spack.util.url as url_util
@@ -72,7 +72,7 @@ class InputStage:
     """
 
     """Shared dict of all stage locks."""
-    stage_locks: Dict[str, ramble.util.lock.Lock] = {}
+    stage_locks: Dict[str, lk.Lock] = {}
 
     """Most staging is managed by Ramble.  DIYStage is one exception."""
     managed_by_ramble = True
@@ -151,9 +151,8 @@ class InputStage:
         # Flag to decide whether to delete the stage folder on exit or not
         self.keep = keep
 
-        # File lock for the stage directory.  We use one file for all
-        # stage locks. See spack.database.Database.prefix_lock for
-        # details on this approach.
+        # File lock for the stage directory.  We use one lock file for all
+        # stage locks, keyed by hashed byte-range offsets.
         self._lock = None
         if lock:
             if self.name not in InputStage.stage_locks:
@@ -162,7 +161,7 @@ class InputStage:
                 stage_lock_path = os.path.join(self.path, ".lock")
 
                 logger.debug(f"Creating stage lock {self.name}")
-                InputStage.stage_locks[self.name] = ramble.util.lock.Lock(
+                InputStage.stage_locks[self.name] = lk.Lock(
                     stage_lock_path, lock_id, 1, desc=self.name
                 )
 
@@ -282,7 +281,7 @@ class InputStage:
                 )
 
             # If this archive is normally fetched from a tarball URL,
-            # then use the same digest.  `spack mirror` ensures that
+            # then use the same digest.  `ramble workspace mirror` ensures that
             # the checksum will be the same.
             digest = None
             expand = True

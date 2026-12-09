@@ -36,7 +36,6 @@ import sys
 import urllib.parse
 from typing import List, Optional, Type
 
-from llnl.util import tty
 from llnl.util.filesystem import (
     get_single_file,
     mkdirp,
@@ -49,13 +48,12 @@ from llnl.util.filesystem import (
 import ramble.config
 import ramble.util.web as web_util
 from ramble.util.logger import logger
+from ramble.util.version import Version
 
 import spack.util.url as url_util
-import spack.version
 from spack.util import crypto, pattern
 from spack.util.compression import decompressor_for, extension
 from spack.util.executable import CommandNotFoundError, which
-from spack.version import ver
 
 _CONTENT_TYPE_RE = re.compile(r"Content-Type:[^\r\n]+", flags=re.IGNORECASE)
 
@@ -172,7 +170,7 @@ class FetchStrategy:
         """A unique ID for the source.
 
         It is intended that a human could easily generate this themselves using
-        the information available to them in the Spack package.
+        the information available to them in the Ramble object definition.
 
         The returned value is added to the content which determines the full
         hash for a package using `str()`.
@@ -363,8 +361,8 @@ class URLFetchStrategy(FetchStrategy):
         else:
             # Telling urllib to check if url is accessible
             try:
-                url, _, response = ramble.util.web.read_from_url(url)
-            except ramble.util.web.RambleWebError as werr:
+                url, _, response = web_util.read_from_url(url)
+            except web_util.RambleWebError as werr:
                 msg = f"Urllib fetch failed to verify url {url}\n with error {werr}"
                 raise FailedDownloadError(url, msg) from None
             return response.getcode() is None or response.getcode() == 200
@@ -398,8 +396,8 @@ class URLFetchStrategy(FetchStrategy):
 
         # Run urllib but grab the mime type from the http headers
         try:
-            url, headers, response = ramble.util.web.read_from_url(url)
-        except ramble.util.web.RambleWebError as e:
+            url, headers, response = web_util.read_from_url(url)
+        except web_util.RambleWebError as e:
             # clean up archive on failure.
             if self.archive_file:
                 os.remove(self.archive_file)
@@ -443,7 +441,7 @@ class URLFetchStrategy(FetchStrategy):
         if not ramble.config.get("config:verify_ssl"):
             curl_args.append("-k")
 
-        if sys.stdout.isatty() and tty.msg_enabled():
+        if sys.stdout.isatty() and logger.msg_enabled():
             curl_args.append("-#")  # status bar when using a tty
         else:
             curl_args.append("-sS")  # show errors if fail
@@ -486,20 +484,20 @@ class URLFetchStrategy(FetchStrategy):
                 raise FailedDownloadError(url, f"URL {url} was not found!")
 
             elif curl.returncode == 60:
-                # This is a certificate error.  Suggest spack -k
+                # This is a certificate error.  Suggest ramble -k
                 raise FailedDownloadError(
                     url,
                     "Curl was unable to fetch due to invalid certificate. "
                     "This is either an attack, or your cluster's SSL "
                     "configuration is bad.  If you believe your SSL "
-                    "configuration is bad, you can try running spack -k, "
-                    "which will not check SSL certificates."
+                    "configuration is bad, you can try running ramble -k, "
+                    "which will not check SSL certificates. "
                     "Use this at your own risk.",
                 )
 
             else:
                 # This is some other curl error.  Curl will print the
-                # error, but print a spack message too
+                # error, but print a ramble message too
                 raise FailedDownloadError(url, "Curl failed with error %d" % curl.returncode)
 
         # Check if we somehow got an HTML file rather than the archive we
@@ -777,7 +775,7 @@ class GitFetchStrategy(VCSFetchStrategy):
         "submodules_delete",
     ]
 
-    git_version_re = r"git version (\S+)"
+    git_version_re = r"git version (\d+(?:\.\d+)*)"
 
     submodules: bool = False
     submodules_delete: bool = False
@@ -806,7 +804,9 @@ class GitFetchStrategy(VCSFetchStrategy):
         """
         version_output = git_exe("--version", output=str)
         m = re.search(GitFetchStrategy.git_version_re, version_output)
-        return spack.version.Version(m.group(1))
+        if not m:
+            raise ValueError(f"Could not parse git version from: {version_output!r}")
+        return Version(m.group(1))
 
     @property
     def git(self):
@@ -815,7 +815,7 @@ class GitFetchStrategy(VCSFetchStrategy):
 
             # Disable advice for a quieter fetch
             # https://github.com/git/git/blob/master/Documentation/RelNotes/1.7.2.txt
-            if self.git_version >= spack.version.Version("1.7.2"):
+            if self.git_version >= Version("1.7.2"):
                 self._git.add_default_arg("-c")
                 self._git.add_default_arg("advice.detachedHead=false")
 
@@ -875,7 +875,7 @@ class GitFetchStrategy(VCSFetchStrategy):
             tag (str | None): A tag to fetch from the remote.
             bare (bool): Execute a "bare" git clone (--bare option to git)
         """
-        # Default to spack source path
+        # Default to stage source path
         dest = dest or self.stage.source_path
         logger.debug(f"Cloning git repository: {self._repo_info()}")
 
@@ -917,12 +917,12 @@ class GitFetchStrategy(VCSFetchStrategy):
             # If we want a particular branch ask for it.
             if self.branch:
                 args.extend(["--branch", self.branch])
-            elif self.tag and self.git_version >= ver("1.8.5.2"):
+            elif self.tag and self.git_version >= Version("1.8.5.2"):
                 args.extend(["--branch", self.tag])
 
             # Try to be efficient if we're using a new enough git.
             # This checks out only one branch's history
-            if self.git_version >= ver("1.7.10"):
+            if self.git_version >= Version("1.7.10"):
                 if self.get_full_repo:
                     args.append("--no-single-branch")
                 else:
@@ -933,7 +933,7 @@ class GitFetchStrategy(VCSFetchStrategy):
                 # tree, if the in-use git and protocol permit it.
                 if (
                     (not self.get_full_repo)
-                    and self.git_version >= ver("1.7.1")
+                    and self.git_version >= Version("1.7.1")
                     and self.protocol_supports_shallow_clone()
                 ):
                     args.extend(["--depth", "1"])
@@ -949,7 +949,7 @@ class GitFetchStrategy(VCSFetchStrategy):
                 # For tags, be conservative and check them out AFTER
                 # cloning.  Later git versions can do this with clone
                 # --branch, but older ones fail.
-                if self.tag and self.git_version < ver("1.8.5.2"):
+                if self.tag and self.git_version < Version("1.8.5.2"):
                     # pull --tags returns a "special" error code of 1 in
                     # older versions that we have to ignore.
                     # see: https://github.com/git/git/commit/19d122b
@@ -1257,9 +1257,8 @@ class HgFetchStrategy(VCSFetchStrategy):
         if not self._hg:
             self._hg = which("hg", required=True)
 
-            # When building PythonPackages, Spack automatically sets
-            # PYTHONPATH. This can interfere with hg, which is a Python
-            # script. Unset PYTHONPATH while running hg.
+            # PYTHONPATH in the environment can interfere with hg, which is a
+            # Python script. Unset PYTHONPATH while running hg.
             self._hg.add_default_env("PYTHONPATH", "")
 
         return self._hg
@@ -1354,12 +1353,12 @@ class S3FetchStrategy(URLFetchStrategy):
         basename = os.path.basename(parsed_url.path)
 
         with working_dir(self.stage.path):
-            _, headers, stream = ramble.util.web.read_from_url(self.url)
+            _, headers, stream = web_util.read_from_url(self.url)
 
             with open(basename, "wb") as f:
                 shutil.copyfileobj(stream, f)
 
-            content_type = ramble.util.web.get_header(headers, "Content-type")
+            content_type = web_util.get_header(headers, "Content-type")
 
         if content_type == "text/html":
             warn_content_type_mismatch(self.archive_file or "the archive")
@@ -1386,8 +1385,6 @@ class GCSFetchStrategy(URLFetchStrategy):
 
     @_needs_stage
     def fetch(self):
-        import ramble.util.web as web_util
-
         if self.archive_file:
             logger.debug(f"Already downloaded {self.archive_file}")
             return

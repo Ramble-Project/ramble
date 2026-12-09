@@ -7,54 +7,24 @@
 #################################################################################
 #
 # This file is part of Ramble and sets up the ramble environment for the friendly
-# interactive shell (fish). This includes module support, and it also puts ramble
-# in your path. The script also checks that at least module support exists, and
-# provides suggestions if it doesn't. Source it like this:
+# interactive shell (fish). It adds ramble to your PATH and defines a shell
+# wrapper so workspace activation commands modify the current shell environment.
+# Source it like this:
 #
 #    source /path/to/ramble/share/ramble/setup-env.fish
 #
 #################################################################################
-# This is a wrapper around the ramble command that forwards calls to 'ramble load'
-# and 'ramble unload' to shell functions. This in turn allows them to be used to
-# invoke environment modules functions.
-#
-# 'ramble load' is smarter than just 'load' because it converts its arguments into
-# a unique ramble spec that is then passed to module commands. This allows the
-# user to load packages without knowing all their installation details.
-#
-# e.g., rather than requiring a full spec for libelf, the user can type:
-#
-#     ramble load libelf
-#
-# This will first find the available libelf modules and load a matching one. If
-# there are two versions of libelf, the user would need to be more specific,
-# e.g.:
-#
-#     ramble load libelf@0.8.13
-#
-# This is very similar to how regular ramble commands work and it avoids the need
-# to come up with a user-friendly naming scheme for ramble dotfiles.
+# This is a wrapper around the ramble command that intercepts workspace commands
+# that need to update environment variables in the current shell (such as
+# `ramble workspace activate`, `ramble workspace deactivate`, and
+# `ramble workspace create -a`).
 #################################################################################
 
-# prevent infinite recursion when ramble shells out (e.g., on cray for modules)
+# prevent infinite recursion when ramble shells out
 if test -n "$_rmb_initializing"
     exit 0
 end
 set -x _rmb_initializing true
-
-
-#
-# Test for STDERR-NOCARET feature: if this is off, fish will redirect stderr to
-# a file named in the string after `^`
-#
-
-
-if status test-feature stderr-nocaret
-else
-    echo "WARNING: you have not enabled the 'stderr-nocaret' feature."
-    echo "This means that you have to escape the caret (^) character when defining specs."
-    echo "Consider enabling stderr-nocaret: https://fishshell.com/docs/current/index.html#featureflags"
-end
 
 
 
@@ -79,8 +49,6 @@ function ramble -d "wrapper for the `ramble` command"
 
 function allocate_rmb_shared -d "allocate shared (global variables)"
     set -gx __rmb_remaining_args
-    set -gx __rmb_subcommand_args
-    set -gx __rmb_module_args
     set -gx __rmb_stat
     set -gx __rmb_stdout
     set -gx __rmb_stderr
@@ -90,8 +58,6 @@ end
 
 function delete_rmb_shared -d "deallocate shared (global variables)"
     set -e __rmb_remaining_args
-    set -e __rmb_subcommand_args
-    set -e __rmb_module_args
     set -e __rmb_stat
     set -e __rmb_stdout
     set -e __rmb_stderr
@@ -113,10 +79,11 @@ end
 function stream_args -d "echos args as a stream"
     # return the elements of `$argv` as an array
     #  -> since we want to be able to call it as part of `set x (shift_args
-    #     $x)`, we return these one-at-a-time using echo... this means that the
+    #     $x)`, we return these one-at-a-time using printf... this means that the
     #     sub-command stream will correctly concatenate the output into an array
+    #     without interpreting leading dashes (e.g. `-n`, `-e`, `-s`).
     for elt in $argv
-        echo $elt
+        printf '%s\n' "$elt"
     end
 end
 
@@ -130,15 +97,15 @@ function shift_args -d "simulates bash shift"
 
     if test -z "$argv[2]"
         # there are no more element, returning the empty string
-        echo ""
+        printf '\n'
     else
         # return the next elements `$argv[2..-1]` as an array
         #  -> since we want to be able to call it as part of `set x (shift_args
-        #     $x)`, we return these one-at-a-time using echo... this means that
+        #     $x)`, we return these one-at-a-time using printf... this means that
         #     the sub-command stream will correctly concatenate the output into
         #     an array
         for elt in $argv[2..-1]
-            echo $elt
+            printf '%s\n' "$elt"
         end
     end
 
@@ -173,9 +140,9 @@ end
 
 
 #
-# GET_rmb_FLAGS, and GET_MOD_ARGS: support functions for extracting arguments and
-# flags. Note bash's `shift` operation is simulated by the `__rmb_remaining_args`
-# array which is roughly equivalent to `$@` in bash.
+# GET_rmb_FLAGS: support function for extracting leading flags. Note bash's
+# `shift` operation is simulated by the `__rmb_remaining_args` array which is
+# roughly equivalent to `$@` in bash.
 #
 
 function get_rmb_flags -d "return leading flags"
@@ -184,34 +151,29 @@ function get_rmb_flags -d "return leading flags"
     # array: `__rmb_remaining_args` containing all unprocessed arguments.
     #
 
-    # initialize argument counter
     set -l i 1
+    set -l n (count $argv)
 
-    # iterate over elements (`elt`) in `argv` array
-    for elt in $argv
+    while test $i -le $n
+        set -l elt $argv[$i]
 
-        # match element `elt` of `argv` array to check if it has a leading dash
-        if echo $elt | string match -r -q "^-"
-            # by echoing the current `elt`, the calling stream accumulates list
-            # of valid flags. NOTE that this can also be done by adding to an
-            # array, but fish functions can only return integers, so this is the
-            # most elegant solution.
-            echo $elt
+        if echo "x$elt" | string match -r -q "^x-"
+            printf '%s\n' "$elt"
+            switch "x$elt"
+                case "x-w" "x--workspace" "x-D" "x--workspace-dir" "x-c" "x--config" "x-C" "x--config-scope" "x--color" "x--sorted-profile" "x--lines" "x--profile-restrictions"
+                    set i (math $i+1)
+                    if test $i -le $n
+                        printf '%s\n' "$argv[$i]"
+                    end
+            end
         else
-            # bash compatibility: stop when the match first fails. Upon failure,
-            # we pack the remainder of `argv` into a global `__rmb_remaining_args`
-            # array (`i` tracks the index of the next element).
             set __rmb_remaining_args (stream_args $argv[$i..-1])
             return
         end
 
-        # increment argument counter: used in place of bash's `shift` command
-        set -l i (math $i+1)
-
+        set i (math $i+1)
     end
 
-    # if all elements in `argv` are matched, make sure that `__rmb_remaining_args`
-    # is deleted (this might be overkill...).
     set -e __rmb_remaining_args
 end
 
@@ -223,24 +185,20 @@ end
 #
 
 function check_rmb_flags -d "check ramble flags for h/V flags"
-    #
-    # Check if inputs contain h or V flags.
-    #
-
-    # combine argument array into single string (space separated), to be passed
-    # to regular expression matching (`string match -r`)
-    set -l _a "$argv"
-
-    # skip if called with blank input. Notes: [1] (cf. EOF)
-    if test -n "$_a"
-        if echo $_a | string match -r -q ".*h.*"
+    set -l skip_next 0
+    for f in $argv
+        if test $skip_next -eq 1
+            set skip_next 0
+            continue
+        end
+        if string match -r -q '^x(--(help|all-help|version)$|-[^wDcC-]*[hHV])' "x$f"
             return 0
         end
-        if echo $_a | string match -r -q ".*V.*"
-            return 0
+        switch "x$f"
+            case "x-w" "x--workspace" "x-D" "x--workspace-dir" "x-c" "x--config" "x-C" "x--config-scope" "x--color" "x--sorted-profile" "x--lines" "x--profile-restrictions"
+                set skip_next 1
         end
     end
-
     return 1
 end
 
@@ -396,13 +354,13 @@ function ramble_runner -d "Runner function for the `ramble` wrapper"
     #
 
     if check_rmb_flags $rmb_flags
-        command ramble $rmb_flags $__rmb_remaining_args
-        return 0
+        command ramble $argv
+        return $status
     end
 
 
     #
-    # Isolate subcommand and subcommand specs. Notes: [1] (cf. EOF)
+    # Isolate subcommand. Notes: [1] (cf. EOF)
     #
 
     set -l rmb_subcommand ""
@@ -411,8 +369,6 @@ function ramble_runner -d "Runner function for the `ramble` wrapper"
         set rmb_subcommand $__rmb_remaining_args[1]
         set __rmb_remaining_args (shift_args $__rmb_remaining_args)  # simulates bash shift
     end
-
-    set -l rmb_spec $__rmb_remaining_args
 
 
     #
@@ -440,7 +396,8 @@ function ramble_runner -d "Runner function for the `ramble` wrapper"
             # Notes: [2] (cf. EOF)
             if test "x$rmb_arg" = "x-h"; or test "x$rmb_arg" = "x--help"
                 # nothing more needs to be done for `-h` or `--help`
-                command ramble workspace -h
+                command ramble $argv
+                return $status
             else
                 switch $rmb_arg
                     case "activate"
@@ -448,7 +405,7 @@ function ramble_runner -d "Runner function for the `ramble` wrapper"
 
                         if check_workspace_activate_flags $_a
                             # no args or args contain -h/--help, --sh, or --csh: just execute
-                            command ramble workspace activate $_a
+                            command ramble $argv
                             return $status
                         else
                             # actual call to activate: source the output
@@ -472,7 +429,7 @@ function ramble_runner -d "Runner function for the `ramble` wrapper"
 
                         if check_workspace_deactivate_flags $_a
                             # just  execute the command if --sh, --csh, or --fish are provided
-                            command ramble workspace deactivate $_a
+                            command ramble $argv
                             return $status
 
                         # Test of further (unparsed arguments). Any other
@@ -481,7 +438,7 @@ function ramble_runner -d "Runner function for the `ramble` wrapper"
                         #    for compatibility with setup-env.sh
                         # -> Notes: [1] (cf. EOF).
                         else if test -n "$__rmb_remaining_args"
-                            command ramble workspace deactivate -h
+                            command ramble $rmb_flags workspace deactivate -h
                             return $status
                         else
                             # no args: source the output of the command
@@ -522,22 +479,35 @@ function ramble_runner -d "Runner function for the `ramble` wrapper"
                             end
                             return $__rmb_stat
                         else
-                            command ramble workspace create $_a
+                            command ramble $argv
                             return $status
                         end
 
                     case "*"
-                        # if $__rmb_remaining_args is empty, then don't include it
-                        # as argument (otherwise it will be confused as a blank
-                        # string input!)
-                        if test -n "$__rmb_remaining_args"
-                            command ramble workspace $rmb_arg $__rmb_remaining_args
-                        else
-                            command ramble workspace $rmb_arg
-                        end
+                        command ramble $argv
                         return $status
                 end
             end
+
+        case "cd"
+            if test -n "$__rmb_remaining_args"
+                for _arg in $__rmb_remaining_args
+                    if test "x$_arg" = "x--"
+                        break
+                    end
+                    if string match -r -q '^x(--help$|-[^i-]*h)' "x$_arg"
+                        command ramble $argv
+                        return $status
+                    end
+                end
+            end
+            set -l rmb_loc (env _RAMBLE_CD_WRAPPER=1 ramble $argv)
+            set -l rmb_stat $status
+            if test $rmb_stat -eq 0 -a -n "$rmb_loc"
+                cd "$rmb_loc"
+                return $status
+            end
+            return $rmb_stat
 
         # CASE: Catch-all
 
@@ -597,10 +567,8 @@ end
 #################################################################################
 function ramble_pathadd -d "Add path to specified variable (defaults to PATH)"
     #
-    # Adds (existing only) paths to specified (defaults to PATH)
-    # variable. Does not warn attempting to add non-existing path. This is not a
-    # bug because the MODULEPATH setup tries add all possible compatible systems
-    # and therefore rmb_multi_pathadd relies on this function failing silently.
+    # Adds existing directory paths to the specified variable (defaults to PATH)
+    # without warning if the path does not exist.
     #
 
     # If no variable name is supplied, just append to PATH otherwise append to
@@ -640,21 +608,6 @@ function ramble_pathadd -d "Add path to specified variable (defaults to PATH)"
 end
 
 
-function rmb_multi_pathadd -d "Helper for adding module-style paths by incorporating compatible systems into pathadd" --inherit-variable _rmb_compatible_sys_types
-    #
-    # Calls ramble_pathadd in path inputs, adding all compatible system types
-    # (sourced from $_rmb_compatible_sys_types) to input paths.
-    #
-
-    for pth in $argv[2]
-        for systype in $_rmb_compatible_sys_types
-            ramble_pathadd $argv[1] "$pth/$systype"
-        end
-    end
-end
-
-
-
 #
 # Figure out where this file is. Below code only needs to work in fish
 #
@@ -682,7 +635,6 @@ for cmd in "$RAMBLE_PYTHON" python3 python
 end
 
 
-
 #
 # Find root directory and add bin to path.
 #
@@ -690,84 +642,6 @@ set -l rmb_share_dir (realpath (dirname $rmb_source_file))
 set -l rmb_prefix (realpath (dirname (dirname $rmb_share_dir)))
 ramble_pathadd PATH "$rmb_prefix/bin"
 set -xg RAMBLE_ROOT $rmb_prefix
-
-
-
-#
-# No need to determine which shell is being used (obviously it's fish)
-#
-set -xg RAMBLE_SHELL "fish"
-set -xg _rmb_shell "fish"
-
-
-
-
-#
-# Check whether we need environment-variables (module) <= `use` is not available
-#
-set -l need_module "no"
-if not functions -q use; and not functions -q module
-    set need_module "yes"
-end
-
-
-
-#
-# Make environment-modules available to shell
-#
-function rmb_apply_shell_vars -d "applies expressions of the type `a='b'` as `set a b`"
-
-    # convert `a='b' to array variable `a b`
-    set -l expr_token (string trim -c "'" (string split "=" $argv))
-
-    # run set command to takes, converting lists of type `a:b:c` to array
-    # variables `a b c` by splitting around the `:` character
-    set -xg $expr_token[1] (string split ":" $expr_token[2])
-end
-
-
-if test "$need_module" = "yes"
-    set -l rmb_shell_vars (command ramble sh,modules)
-
-    for rmb_var_expr in $rmb_shell_vars
-        rmb_apply_shell_vars $rmb_var_expr
-    end
-
-    # _rmb_module_prefix is set by ramble --print-sh-vars
-    if test "$_rmb_module_prefix" != "not_installed"
-        set -xg MODULE_PREFIX $_rmb_module_prefix
-        ramble_pathadd PATH "$MODULE_PREFIX/bin"
-    end
-
-else
-
-    set -l rmb_shell_vars (command ramble sh)
-
-    for rmb_var_expr in $rmb_shell_vars
-        rmb_apply_shell_vars $rmb_var_expr
-    end
-
-end
-
-if test "$need_module" = "yes"
-    function module -d "wrapper for the `module` command to point at ramble's modules instance" --inherit-variable MODULE_PREFIX
-        eval $MODULE_PREFIX/bin/modulecmd $RAMBLE_SHELL $argv
-    end
-end
-
-
-
-#
-# set module system roots
-#
-
-# Search of MODULESPATHS by trying all possible compatible system types as
-# module roots.
-if test -z "$MODULEPATH"
-    set -gx MODULEPATH
-end
-rmb_multi_pathadd MODULEPATH $_rmb_tcl_roots
-
 
 
 #

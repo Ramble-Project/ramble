@@ -18,7 +18,7 @@ def dump(obj: Any, fp: Optional[IO[str]] = None, **kwargs: Any) -> Optional[str]
     args = {**dump_args, **kwargs}
     if fp is None:
         return json.dumps(obj, **args)
-    json.dump(obj, fp, **args)
+    fp.write(json.dumps(obj, **args))
     return None
 
 

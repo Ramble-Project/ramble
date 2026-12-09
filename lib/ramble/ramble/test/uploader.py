@@ -1095,3 +1095,10 @@ def test_uploader_helpers_and_print_only_data_cmd(monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "does not support creating database tables" in err
     assert "does not support upgrading database tables" in err
+
+
+def test_data_cmd_rejects_unknown_args(monkeypatch):
+    data_cmd = RambleCommand("data")
+    out = data_cmd("upgrade-db", "--dryrun", fail_on_error=False)
+    assert data_cmd.returncode != 0
+    assert "unrecognized arguments: --dryrun" in out

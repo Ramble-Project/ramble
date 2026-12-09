@@ -82,12 +82,22 @@ _bash_completion_ramble() {
     # In all following examples, let the cursor be denoted by brackets, i.e. []
 
     # For our purposes, flags should not affect tab completion. For instance,
-    # `ramble install []` and `ramble -d install --jobs 8 []` should both give the same
+    # `ramble info []` and `ramble -d info --verbose []` should both give the same
     # possible completions. Therefore, we need to ignore any flags in COMP_WORDS.
     local -a COMP_WORDS_NO_FLAGS
     local index=0
     while [[ "$index" -lt "$COMP_CWORD" ]]
     do
+        case "${COMP_WORDS[$index]}" in
+            -w|--workspace|-D|--workspace-dir|--repo|-c|--config|-C|--config-scope|--fg|--filter-group|--efg|--exclude-filter-group|--where|--exclude-where|--filter-tags|-i|--index)
+                let index++
+                if [[ "$index" -lt "$COMP_CWORD" && "${COMP_WORDS[$index]}" != -* ]]
+                then
+                    let index++
+                fi
+                continue
+                ;;
+        esac
         if [[ "${COMP_WORDS[$index]}" == [a-z]* ]]
         then
             COMP_WORDS_NO_FLAGS+=("${COMP_WORDS[$index]}")
@@ -96,17 +106,17 @@ _bash_completion_ramble() {
     done
 
     # Options will be listed by a subfunction named after non-flag arguments.
-    # For example, `ramble -d install []` will call _ramble_install
-    # and `ramble compiler add []` will call _ramble_compiler_add
+    # For example, `ramble -d info []` will call _ramble_info
+    # and `ramble repo add []` will call _ramble_repo_add
     local subfunction=$(IFS='_'; echo "_${COMP_WORDS_NO_FLAGS[*]}")
 
     # Translate dashes to underscores, as dashes are not permitted in
-    # compatibility mode. See https://github.com/ramble/ramble/pull/4079
+    # shell function names in sh compatibility mode.
     subfunction=${subfunction//-/_}
 
     # However, the word containing the current cursor position needs to be
     # added regardless of whether or not it is a flag. This allows us to
-    # complete something like `ramble install --keep-st[]`
+    # complete something like `ramble workspace setup --dry-[]`
     COMP_WORDS_NO_FLAGS+=("${COMP_WORDS[$COMP_CWORD]}")
 
     # Since we have removed all words after COMP_CWORD, we can safely assume
@@ -115,11 +125,11 @@ _bash_completion_ramble() {
 
     # There is no guarantee that the cursor is at the end of the command line
     # when tab completion is invoked. For example, in the following situation:
-    #     `ramble -d [] install`
+    #     `ramble -d [] list`
     # if the user presses the TAB key, a list of valid flags should be listed.
     # Note that we cannot simply ignore everything after the cursor. In the
     # previous scenario, the user should expect to see a list of flags, but
-    # not of other subcommands. Obviously, `ramble -d list install` would be
+    # not of other subcommands. Obviously, `ramble -d info list` would be
     # invalid syntax. To accomplish this, we use the variable list_options
     # which is true if the current word starts with '-' or if the cursor is
     # not at the end of the line.
@@ -129,24 +139,24 @@ _bash_completion_ramble() {
         list_options=true
     fi
 
-    # In general, when evoking tab completion, the user is not expecting to
-    # see optional flags mixed in with subcommands or package names. Tab
+    # In general, when invoking tab completion, the user is not expecting to
+    # see optional flags mixed in with subcommands or object names. Tab
     # completion is used by those who are either lazy or just bad at spelling.
     # If someone doesn't remember what flag to use, seeing single letter flags
     # in their results won't help them, and they should instead consult the
     # documentation. However, if the user explicitly declares that they are
     # looking for a flag, we can certainly help them out.
-    #     `ramble install -[]`
+    #     `ramble list -[]`
     # and
-    #     `ramble install --[]`
+    #     `ramble list --[]`
     # should list all flags and long flags, respectively. Furthermore, if a
-    # subcommand has no non-flag completions, such as `ramble arch []`, it
+    # subcommand has no non-flag completions, such as `ramble on []`, it
     # should list flag completions.
 
     local cur=${COMP_WORDS_NO_FLAGS[$COMP_CWORD_NO_FLAGS]}
 
     # If the cursor is in the middle of the line, like:
-    #     `ramble -d [] install`
+    #     `ramble -d [] list`
     # COMP_WORDS will not contain the empty character, so we have to add it.
     if [[ "${COMP_LINE:$COMP_POINT:1}" == " " ]]
     then
@@ -186,7 +196,7 @@ _all_applications() {
 _repos() {
     if [[ -z "${RAMBLE_REPOS:-}" ]]
     then
-        RAMBLE_REPOS="$(ramble repo list --format=compact | tail -n +2 | awk '{print $1}')"
+        RAMBLE_REPOS="$(ramble --color=never repo list --format=compact 2>/dev/null | tail -n +2 | awk '{print $1}')"
     fi
     RAMBLE_COMPREPLY="$RAMBLE_REPOS"
 }
@@ -215,18 +225,147 @@ _config_sections() {
     RAMBLE_COMPREPLY="$RAMBLE_CONFIG_SECTIONS"
 }
 
-_extensions() {
-    if [[ -z "${RAMBLE_EXTENSIONS:-}" ]]
+_location_targets() {
+    if test -n "${ZSH_VERSION:-}"
     then
-        RAMBLE_EXTENSIONS="$(ramble extensions)"
+        setopt local_options nonomatch
     fi
-    RAMBLE_COMPREPLY="$RAMBLE_EXTENSIONS"
+    local prev=""
+    if [[ "${COMP_CWORD:-0}" -gt 0 ]]
+    then
+        prev="${COMP_WORDS[$((COMP_CWORD - 1))]}"
+    fi
+    local eff_ws="${RAMBLE_WORKSPACE:-}"
+    local -a ws_flags=()
+    local static_flag=""
+    local idx=1
+    local ws_arg=""
+    while [[ "$idx" -lt "${COMP_CWORD:-0}" ]]
+    do
+        case "${COMP_WORDS[$idx]}" in
+            -r|--ramble-root|-m|--module-dir|--user-config|--builtin-repo|--repos-dir)
+                static_flag="${COMP_WORDS[$idx]}"
+                ;;
+            -W|--no-workspace)
+                eff_ws=""
+                ws_flags=(-W)
+                ;;
+            -D|--workspace-dir)
+                if [[ $((idx + 1)) -lt "${COMP_CWORD:-0}" ]]
+                then
+                    eff_ws="${COMP_WORDS[$((idx + 1))]}"
+                    ws_flags=(-D "${eff_ws}")
+                    let idx++
+                fi
+                ;;
+            --workspace-dir=*)
+                eff_ws="${COMP_WORDS[$idx]#--workspace-dir=}"
+                ws_flags=("${COMP_WORDS[$idx]}")
+                ;;
+            -w|--workspace)
+                if [[ $((idx + 1)) -lt "${COMP_CWORD:-0}" && "${COMP_WORDS[$((idx + 1))]}" != -* ]]
+                then
+                    ws_arg="${COMP_WORDS[$((idx + 1))]}"
+                    ws_flags=(-w "${ws_arg}")
+                    let idx++
+                    eff_ws="$(ramble -w "${ws_arg}" location 2>/dev/null)" || eff_ws=""
+                fi
+                ;;
+            --workspace=*)
+                ws_arg="${COMP_WORDS[$idx]#--workspace=}"
+                ws_flags=("${COMP_WORDS[$idx]}")
+                eff_ws="$(ramble -w "${ws_arg}" location 2>/dev/null)" || eff_ws=""
+                ;;
+        esac
+        let idx++
+    done
+    if [[ -n "${static_flag}" || "${cur:-}" == */* ]]
+    then
+        local base_dir="" prefix="" search_dir=""
+        if [[ -n "${static_flag}" ]]
+        then
+            base_dir="$(ramble location "${static_flag}" 2>/dev/null)" || base_dir=""
+            [[ "${cur:-}" == */* ]] && prefix="${cur%/*}"
+            search_dir="${base_dir}${prefix:+/${prefix}}"
+        else
+            local head="${cur%%/*}"
+            prefix="${cur%/*}"
+            if [[ -n "${eff_ws}" && -d "${eff_ws}/${head}" ]]
+            then
+                base_dir="${eff_ws}/${head}"
+            else
+                base_dir="$(ramble ${ws_flags[@]+"${ws_flags[@]}"} location --first "${head}" 2>/dev/null)" || base_dir=""
+            fi
+            search_dir="${base_dir}${prefix#"$head"}"
+        fi
+        local subpath_replies="" child child_name
+        if [[ -n "${base_dir}" && -d "${search_dir}" ]]
+        then
+            for child in "${search_dir}"/*
+            do
+                [[ -d "${child}" ]] || continue
+                child_name="${child##*/}"
+                [[ "${child_name}" != *[[:space:]]* ]] || continue
+                subpath_replies="${subpath_replies} ${prefix:+${prefix}/}${child_name}"
+            done
+        fi
+        RAMBLE_COMPREPLY="${subpath_replies}"
+        return
+    fi
+    if [[ "${prev}" == "--repo" ]]
+    then
+        _repos
+        return
+    fi
+    _repos
+    local repo_targets="$RAMBLE_COMPREPLY"
+    _workspaces
+    local keywords="root module lib user-config builtin repos"
+    local ws_targets=""
+    if [[ -n "${eff_ws}" && -d "${eff_ws}" ]]
+    then
+        local d
+        for d in configs experiments inputs logs software results tables shared archive deployments
+        do
+            if [[ -d "${eff_ws}/${d}" ]]
+            then
+                ws_targets="${ws_targets} ${d}"
+                if [[ "${d}" == "archive" ]]
+                then
+                    ws_targets="${ws_targets} archives"
+                fi
+            fi
+        done
+        if [[ -d "${eff_ws}/experiments" ]]
+        then
+            local app_path wl_path exp_path app_name wl_name exp_name
+            for app_path in "${eff_ws}/experiments"/*
+            do
+                [[ -d "${app_path}" ]] || continue
+                app_name="${app_path##*/}"
+                ws_targets="${ws_targets} ${app_name}"
+                for wl_path in "${app_path}"/*
+                do
+                    [[ -d "${wl_path}" ]] || continue
+                    wl_name="${wl_path##*/}"
+                    ws_targets="${ws_targets} ${wl_name} ${app_name}.${wl_name}"
+                    for exp_path in "${wl_path}"/*
+                    do
+                        [[ -d "${exp_path}" ]] || continue
+                        exp_name="${exp_path##*/}"
+                        ws_targets="${ws_targets} ${exp_name} ${app_name}.${wl_name}.${exp_name}"
+                    done
+                done
+            done
+        fi
+    fi
+    RAMBLE_COMPREPLY="$RAMBLE_COMPREPLY $repo_targets $ws_targets $keywords"
 }
 
 # Testing functions
 
 # Function for unit testing tab completion
-# Syntax: _ramble_completions ramble install py-
+# Syntax: _ramble_completions ramble list host
 _ramble_completions() {
     local COMP_CWORD COMP_KEY COMP_LINE COMP_POINT COMP_TYPE COMP_WORDS COMPREPLY
 
@@ -305,7 +444,7 @@ _ramble() {
     then
         RAMBLE_COMPREPLY="-h --help -H --all-help --color -c --config -C --config-scope -d --debug --disable-passthrough -N --disable-logger -A --aggregate-warnings -S --suppress-warnings -P --disable-progress-bar --timestamp --pdb -w --workspace -D --workspace-dir -W --no-workspace --use-workspace-repo --resolve-variables-in-subprocesses -k --insecure -l --enable-locks -L --disable-locks -m --mock --overwrite-inventories --mock-applications --mock-modifiers --mock-package-managers --mock-workflow-managers --mock-systems --mock-platforms --mock-base-classes --mock-base-applications --mock-base-modifiers --mock-base-package-managers --mock-base-workflow-managers --mock-base-systems --mock-base-platforms --mock-utilities --mock-base-utilities -p --profile --sorted-profile --lines --profile-restrictions -v --verbose --stacktrace -V --version"
     else
-        RAMBLE_COMPREPLY="attributes clean commands config create data debug deployment docs edit filter-groups help info license list mirror on python repo results software-definitions style unit-test workspace"
+        RAMBLE_COMPREPLY="attributes cd clean commands config create data debug deployment docs edit filter-groups help info license list location mirror on python repo results software-definitions style unit-test workspace"
     fi
 }
 
@@ -315,6 +454,15 @@ _ramble_attributes() {
         RAMBLE_COMPREPLY="-h --help --defined --undefined -a --all --by-attribute --applications --modifiers --package_managers --workflow_managers --systems --platforms --base_classes --base_applications --base_modifiers --base_package_managers --base_workflow_managers --base_systems --base_platforms --utilities --base_utilities --maintainers --tags"
     else
         RAMBLE_COMPREPLY=""
+    fi
+}
+
+_ramble_cd() {
+    if $list_options
+    then
+        RAMBLE_COMPREPLY="-h --help -e --experiment -s --software-env --input-dir -r --ramble-root -m --module-dir --user-config --builtin-repo --repos-dir --repo -i --index --first --limit-one --existing --first-failed --where --exclude-where --filter-tags --fg --filter-group --efg --exclude-filter-group"
+    else
+        _location_targets
     fi
 }
 
@@ -456,7 +604,7 @@ _ramble_deployment() {
 }
 
 _ramble_deployment_push() {
-    RAMBLE_COMPREPLY="-h --help --tar-archive -t --deployment-name -d --upload-url -u --phases --include-phase-dependencies --where --exclude-where --filter-tags --fg --filter-group --efg --exclude-filter-group"
+    RAMBLE_COMPREPLY="-h --help --tar-archive -t --deployment-name -d --upload-url -u --include-utilities --phases --include-phase-dependencies --where --exclude-where --filter-tags --fg --filter-group --efg --exclude-filter-group"
 }
 
 _ramble_deployment_pull() {
@@ -546,6 +694,15 @@ _ramble_list() {
         RAMBLE_COMPREPLY="-h --help -d --search-description --format --update -t --tags --type"
     else
         _all_applications
+    fi
+}
+
+_ramble_location() {
+    if $list_options
+    then
+        RAMBLE_COMPREPLY="-h --help -e --experiment -s --software-env --input-dir -r --ramble-root -m --module-dir --user-config --builtin-repo --repos-dir --repo -i --index --first --limit-one --existing --first-failed --where --exclude-where --filter-tags --fg --filter-group --efg --exclude-filter-group"
+    else
+        _location_targets
     fi
 }
 
@@ -713,7 +870,7 @@ _ramble_workspace_activate() {
 }
 
 _ramble_workspace_archive() {
-    RAMBLE_COMPREPLY="-h --help --tar-archive -t --prefix -p --upload-url -u --include-secrets --archive-pattern --phases --include-phase-dependencies --where --exclude-where --profile-phase --profile-phase-output --dry-run"
+    RAMBLE_COMPREPLY="-h --help --tar-archive -t --prefix -p --upload-url -u --include-secrets --include-utilities --archive-pattern --phases --include-phase-dependencies --where --exclude-where --profile-phase --profile-phase-output --dry-run"
 }
 
 _ramble_workspace_bootstrap() {

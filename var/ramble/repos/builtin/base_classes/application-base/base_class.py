@@ -21,7 +21,6 @@ from html import escape
 from typing import Dict, Optional
 
 import llnl.util.filesystem as fs
-from llnl.util.tty import color
 
 import ramble.config
 import ramble.expander
@@ -33,7 +32,7 @@ import ramble.repeats
 import ramble.repository
 import ramble.stage
 import ramble.success_criteria
-import ramble.util.colors as rucolor
+import ramble.util.colors as color
 import ramble.util.env
 import ramble.util.executable
 import ramble.util.hashing
@@ -449,6 +448,10 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
                     version_number=maybe_ver,
                     description=f"{obj_name} {maybe_ver}",
                 )
+            else:
+                pref_ver = obj.preferred_version
+                if pref_ver is not None:
+                    obj.set_version(version=pref_ver)
             return obj
         except ramble.repository.UnknownObjectError:
             singular = ramble.repository.type_definitions[object_type][
@@ -1206,33 +1209,33 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
             return
 
         if namespace.custom_executables in self.internals:
-            header = rucolor.nested_4("Custom Executables")
+            header = color.nested_4("Custom Executables")
             color.cprint(f"{indent}{header}:")
 
             for name in self.internals[namespace.custom_executables]:
                 color.cprint(f"{indent}  {name}")
 
         if namespace.executables in self.internals:
-            header = rucolor.nested_4("Executable Order")
+            header = color.nested_4("Executable Order")
             color.cprint(
                 f"{indent}{header}: {str(self.internals[namespace.executables])}"
             )
 
         if namespace.executable_injection in self.internals:
-            header = rucolor.nested_4("Executable Injection")
+            header = color.nested_4("Executable Injection")
             color.cprint(
                 f"{indent}{header}: {str(self.internals[namespace.executable_injection])}"
             )
 
         if namespace.custom_inputs in self.internals:
-            header = rucolor.nested_4("Custom Inputs")
+            header = color.nested_4("Custom Inputs")
             color.cprint(f"{indent}{header}:")
 
             for name in self.internals[namespace.custom_inputs]:
                 color.cprint(f"{indent}  {name}")
 
         if namespace.custom_workloads in self.internals:
-            header = rucolor.nested_4("Custom Workloads")
+            header = color.nested_4("Custom Workloads")
             color.cprint(f"{indent}{header}:")
 
             for name in self.internals[namespace.custom_workloads]:
@@ -1242,7 +1245,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
         if not self.chain_order:
             return
 
-        header = rucolor.nested_4("Experiment Chain")
+        header = color.nested_4("Experiment Chain")
         color.cprint(f"{indent}{header}:")
         for exp in self.chain_order:
             color.cprint(f"{indent}- {exp}")
@@ -1615,6 +1618,10 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
                     version_number=maybe_mod_ver,
                     description=f"{mod_name} {maybe_mod_ver}",
                 )
+            else:
+                pref_ver = mod_inst.preferred_version
+                if pref_ver is not None:
+                    mod_inst.set_version(version=pref_ver)
 
             mod_inst.inherit_from_application(self)
             mod_inst.modify_experiment(self)
@@ -3565,7 +3572,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
 
             # Copy all archive patterns
             archive_patterns = set()
-            for _, obj_inst in self.objects():
+            for _, obj_inst in self.objects(include_utilities=True):
                 for when_set, patterns in getattr(
                     obj_inst, "archive_patterns", {}
                 ).items():
@@ -4454,7 +4461,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
 
         if os.path.exists(exp_dir):
             exp_lock = self.experiment_lock
-            with lk.ReadTransaction(exp_lock):
+            with lk.WriteTransaction(exp_lock):
                 with open(status_path, "w+", encoding="utf-8") as f:
                     json_util.dump(status_data, f)
 

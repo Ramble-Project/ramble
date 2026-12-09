@@ -87,6 +87,16 @@ experiment generation. It extends the basic expansion config file by showing two
 1) How to define environment variables (`env_vars`)
 2) How to generate experiments using different binaries for the same application name (`env_name`)
 
+### [Gromacs EESSI Config](./gromacs_eessi_config.yaml)
+This configuration file runs GROMACS workloads using the EESSI package manager (`package_manager: eessi`).
+
+It demonstrates using `zips` and `matrix` expansion alongside `EESSI_SOFTWARE_SUBDIR_OVERRIDE` to sweep across workloads, rank counts, and target microarchitectures.
+
+### [Apptainer LAMMPS ReaxFF Config](./apptainer/lammps-reaxff.yaml)
+This configuration file runs the LAMMPS `hns-reaxff` workload inside a container using the `apptainer` modifier.
+
+It shows how to specify a container image URI (`container_uri`) and pass workload-specific parameters while managing Apptainer in the workspace software section.
+
 ## Available Template Files:
 
 Any file contained in `$workspace_root/configs` with the extension `.tpl` will
@@ -100,7 +110,7 @@ This can be used to nest scripts, or refer to one script within another if neede
 
 A description of the template execution files is available below:
 
-### [slurm_execute_experiment.tpl]
+### [slurm_execute_experiment.tpl](./slurm_execute_experiment.tpl)
 
 The slurm execute experiment script shows an example of creating an
 `execute_experiment` script for use in a slurm cluster.

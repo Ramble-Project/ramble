@@ -19,13 +19,12 @@ import ramble.cmd.workspace
 import ramble.config
 import ramble.filters
 import ramble.pipeline
+import ramble.util.ramble_yaml as ryaml
 import ramble.workspace
 from ramble.error import RambleCommandError
 from ramble.main import RambleCommand, main
 from ramble.namespace import namespace
 from ramble.test.dry_run_helpers import search_files_for_string
-
-import spack.util.spack_yaml as syaml
 
 # everything here uses the mock_workspace_path
 pytestmark = pytest.mark.usefixtures(
@@ -54,7 +53,7 @@ def add_basic(ws):
 
 
 def remove_basic(ws):
-    ramble.config.set("applications", syaml.syaml_dict(), scope=ws.ws_file_config_scope_name())
+    ramble.config.set("applications", ryaml.ryaml_dict(), scope=ws.ws_file_config_scope_name())
 
     ws.write()
     ws._re_read()
@@ -1767,6 +1766,33 @@ ramble # Missing colon!
         assert config_path in captured.out
     finally:
         main(["-w", workspace_name, "workspace", "remove", "-y"])
+
+
+@pytest.mark.parametrize(
+    "cli_args,expected_extra",
+    [
+        (["-c", "--readonly"], ["--readonly"]),
+        (["-c", "+10"], ["+10"]),
+        (["-c", "+10", "--readonly"], ["+10", "--readonly"]),
+        (["-c", "--readonly", "+10"], ["--readonly", "+10"]),
+        (["-c", "--cmd", "set number"], ["--cmd", "set number"]),
+        (["-c", "--", "-O", "-p"], ["-O", "-p"]),
+        (["-c", "--", "--", "-file"], ["--", "-file"]),
+        (["-c", "--readonly", "--", "-p"], ["--readonly", "-p"]),
+        (["-c", "--"], []),
+    ],
+)
+def test_edit_forwards_editor_args(
+    make_workspace_from_config, monkeypatch, cli_args, expected_extra
+):
+    ws, ws_name = make_workspace_from_config()
+    config_file = ramble.workspace.config_file(ws.root)
+
+    captured = []
+    monkeypatch.setattr(ramble.cmd.workspace, "editor", lambda *args: captured.extend(args))
+
+    workspace("edit", *cli_args, global_args=["-w", ws_name])
+    assert captured == [config_file] + expected_extra
 
 
 def test_dryrun_setup(workspace_name):
@@ -4164,7 +4190,7 @@ def test_workspace_manage_no_active_workspace_dry_run(tmpdir):
             "pkg1",
             global_args=["-W"],
         )
-        parsed = syaml.load(soft_out)
+        parsed = ryaml.load(soft_out)
         assert "software" not in parsed
         assert parsed["ramble"]["software"]["packages"]["pkg1"]["pkg_spec"] == "pkg1@1.0"
         assert parsed["ramble"]["software"]["environments"]["env1"]["packages"] == ["pkg1"]
@@ -4280,7 +4306,7 @@ def test_workspace_manage_experiments_include_default_variables(workspace_name):
         assert "\n                # Variable to print for testing\n" in content
         assert "\n                 \n" not in content
 
-        parsed = syaml.load(content)
+        parsed = ryaml.load(content)
         apps = parsed["ramble"]["applications"]
 
         # Verify basic.test_wl.generated

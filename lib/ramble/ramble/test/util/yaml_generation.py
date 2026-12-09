@@ -7,12 +7,10 @@
 # except according to those terms.
 
 import pytest
-from ruamel import yaml
 
 import ramble.expander
+import ramble.util.ramble_yaml as ryaml
 import ramble.util.yaml_generation
-
-import spack.util.spack_yaml as syaml
 
 
 @pytest.fixture(scope="session")
@@ -34,11 +32,10 @@ def yaml_config(tmpdir_factory):
 
     path = str(tmpdir_factory.mktemp("config.yaml").join("config"))
     with open(path, "w+", encoding="utf-8") as f:
-        yaml.dump(
+        ryaml.dump(
             test_data,
             default_flow_style=False,
-            width=syaml.maxint,
-            Dumper=syaml.OrderedLineDumper,
+            Dumper=ryaml.OrderedLineDumper,
             stream=f,
         )
     return path

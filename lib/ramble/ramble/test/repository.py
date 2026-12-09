@@ -304,3 +304,143 @@ def test_repo_get_raises_failed_constructor_error(mutable_mock_apps_repo, monkey
     err_msg = str(exc_info.value)
     assert "Class constructor failed for application 'basic'." in err_msg
     assert "TypeError: simulated constructor failure" in err_msg
+
+
+def test_repo_index_separates_cache_by_object_type(
+    tmpdir, monkeypatch, mutable_apps_repo_path, mutable_mods_repo_path
+):
+    import os
+
+    import ramble.caches
+    from ramble.util.file_cache import FileCache
+
+    cache_dir = str(tmpdir.join("misc_cache"))
+    monkeypatch.setattr(ramble.caches, "misc_cache", FileCache(cache_dir))
+
+    app_repo = mutable_apps_repo_path.get_repo("builtin")
+    mod_repo = mutable_mods_repo_path.get_repo("builtin")
+    monkeypatch.setattr(app_repo, "_repo_index", None)
+    monkeypatch.setattr(mod_repo, "_repo_index", None)
+
+    # Indexing applications first must not shadow modifiers sharing the same repo namespace
+    assert "gromacs" in app_repo.objects_with_tags("molecular-dynamics")
+    assert "darshan" in mod_repo.objects_with_tags("profiler")
+
+    tags_dir = os.path.join(cache_dir, "tags")
+    assert os.path.isfile(os.path.join(tags_dir, "builtin-applications-index.json"))
+    assert os.path.isfile(os.path.join(tags_dir, "builtin-modifiers-index.json"))
+
+
+def test_tag_index_update_object_removes_stale_tags(monkeypatch):
+    class StubObj:
+        def __init__(self, name, tags):
+            self.name = name
+            self.tags = tags
+
+    current_obj = StubObj("my-app", ["Tag-A", "tag-a", "old-tag"])
+    app_paths = ramble.repository.paths[ramble.repository.ObjectTypes.applications]
+    monkeypatch.setattr(app_paths, "get", lambda fullname: current_obj)
+
+    index = ramble.repository.TagIndex(object_type=ramble.repository.ObjectTypes.applications)
+    index.update_object("builtin.my-app")
+    assert index["tag-a"] == ["my-app"]
+    assert index["old-tag"] == ["my-app"]
+
+    # Simulate pre-existing duplicate and removing 'old-tag'
+    index["old-tag"].append("my-app")
+    current_obj.tags = ["tag-a", "new-tag"]
+    index.update_object("builtin.my-app")
+
+    assert index["old-tag"] == []
+    assert index["tag-a"] == ["my-app"]
+    assert index["new-tag"] == ["my-app"]
+
+
+def test_repo_path_prefers_exact_name_across_repos(tmpdir):
+    import ramble.creator
+
+    obj_type = ramble.repository.ObjectTypes.applications
+    repo_underscore_dir = str(tmpdir.join("repo_underscore"))
+    repo_hyphen_dir = str(tmpdir.join("repo_hyphen"))
+
+    ramble.repository.create_repo(repo_underscore_dir, namespace="repo_underscore")
+    ramble.repository.create_repo(repo_hyphen_dir, namespace="repo_hyphen")
+
+    ramble.creator.create_object(
+        obj_type,
+        "md_test",
+        repo_name_or_path=repo_underscore_dir,
+        base_class="ExecutableApplication",
+    )
+    ramble.creator.create_object(
+        obj_type,
+        "md-test",
+        repo_name_or_path=repo_hyphen_dir,
+        base_class="ExecutableApplication",
+    )
+
+    for repo_order in [
+        (repo_underscore_dir, repo_hyphen_dir),
+        (repo_hyphen_dir, repo_underscore_dir),
+    ]:
+        with ramble.repository.use_repositories(*repo_order, object_type=obj_type) as repo_path:
+            # Verify both before and after FastObjectChecker is populated
+            for warm_cache in (False, True):
+                if warm_cache:
+                    names = repo_path.all_object_names()
+                    assert "md-test" in names
+                    assert "md_test" in names
+
+                assert repo_path.repo_for_obj("md-test").namespace == "repo_hyphen"
+                assert repo_path.repo_for_obj("md_test").namespace == "repo_underscore"
+                assert repo_path.get("md-test").name == "md-test"
+                assert repo_path.get("md_test").name == "md_test"
+                assert repo_path.filename_for_object_name("md-test").endswith(
+                    "repo_hyphen/applications/md-test/application.py"
+                )
+                assert repo_path.filename_for_object_name("md_test").endswith(
+                    "repo_underscore/applications/md_test/application.py"
+                )
+
+                repo_u = repo_path.get_repo("repo_underscore")
+                assert repo_u.exists("md_test", exact=True)
+                assert not repo_u.exists("md-test", exact=True)
+                assert repo_u.exists("md-test", exact=False)
+
+
+def test_repo_path_variant_lookup_with_fast_object_checker(mutable_mock_apps_repo, extra_repo):
+    mutable_mock_apps_repo.put_first(extra_repo[0])
+    # Populate FastObjectChecker on all repos in RepoPath
+    mutable_mock_apps_repo.all_object_names()
+
+    app = mutable_mock_apps_repo.get("basic_inherited")
+    assert app.name == "basic-inherited"
+
+
+def test_single_repos_finder_on_meta_path():
+    finders = [f for f in sys.meta_path if isinstance(f, ramble.repository.ReposFinder)]
+    assert len(finders) == 1
+    assert len(ramble.repository._ABBREV_TO_OBJECT_TYPE) == len(ramble.repository.ObjectTypes)
+
+
+def test_repos_finder_dispatch_and_reload_guard(mutable_mock_apps_repo):
+    finder = ramble.repository.ReposFinder()
+
+    ns_spec = finder.find_spec("ramble.app", None)
+    assert isinstance(ns_spec.loader, ramble.repository.RambleNamespaceLoader)
+
+    repo_spec = finder.find_spec("ramble.app.builtin.mock", None)
+    assert isinstance(repo_spec.loader, ramble.repository.RambleNamespaceLoader)
+
+    obj_spec = finder.find_spec("ramble.app.builtin.mock.basic", None)
+    assert isinstance(obj_spec.loader, ramble.repository.RepoLoader)
+    assert isinstance(
+        finder.compute_loader("ramble.app.builtin.mock.basic"),
+        ramble.repository.RepoLoader,
+    )
+
+    pkg_spec = finder.find_spec("ramble.pkg_man", None)
+    assert isinstance(pkg_spec.loader, ramble.repository.RambleNamespaceLoader)
+
+    with pytest.raises(RuntimeError, match="cannot reload module"):
+        finder.find_spec("ramble.app.builtin.mock.basic", None, target=object())
