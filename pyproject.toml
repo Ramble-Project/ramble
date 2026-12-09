@@ -239,6 +239,8 @@ select = [
 "spack.util.path" = { msg = "Core Ramble code should not rely on spack.util.path." }
 "spack.util.file_cache" = { msg = "Core Ramble code should not rely on spack.util.file_cache." }
 "spack.util.hash" = { msg = "Core Ramble code should not rely on spack.util.hash." }
+"spack.util.compression" = { msg = "Core Ramble code should not rely on spack.util.compression." }
+"spack.util.crypto" = { msg = "Core Ramble code should not rely on spack.util.crypto." }
 "spack.version" = { msg = "Core Ramble code should not rely on spack.version." }
 
 [tool.ruff.lint.per-file-ignores]

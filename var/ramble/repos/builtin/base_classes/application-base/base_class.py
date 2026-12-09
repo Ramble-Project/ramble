@@ -33,6 +33,7 @@ import ramble.repository
 import ramble.stage
 import ramble.success_criteria
 import ramble.util.colors as color
+import ramble.util.compression
 import ramble.util.env
 import ramble.util.executable
 import ramble.util.hashing
@@ -85,9 +86,7 @@ from ramble.workspace import (
     namespace,
 )
 
-import spack.util.compression
 import spack.util.environment
-import spack.util.executable
 
 ObjectMixin = ramble.repository.get_base_class("object-mixin")
 
@@ -2637,7 +2636,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
 
                 file_name = os.path.basename(input_conf["url"])
                 if not fetcher.extension:
-                    fetcher.extension = spack.util.compression.extension(
+                    fetcher.extension = ramble.util.compression.extension(
                         file_name
                     )
 
@@ -3091,7 +3090,9 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
                             if input_conf["expand"]:
                                 try:
                                     stage.expand_archive()
-                                except spack.util.executable.ProcessError:
+                                except (
+                                    ramble.util.compression.DECOMPRESSION_ERRORS
+                                ):
                                     pass
                         except ramble.fetch_strategy.FetchError as e:
                             logger.all_msg(
