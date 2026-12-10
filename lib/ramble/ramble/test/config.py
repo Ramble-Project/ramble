@@ -293,3 +293,20 @@ def test_analyze_formats_scope_override(mutable_config):
         assert ramble.config.get("config:analyze_formats") == ["text", "yaml"]
 
     assert ramble.config.get("config:analyze_formats") == ["json"]
+
+
+def test_add_platform_scope(monkeypatch, tmp_path):
+    """Ensure _add_platform_scope uses ramble.util.platform.host_platform()."""
+    import os
+
+    import ramble.util.platform
+
+    monkeypatch.setattr(ramble.util.platform, "host_platform", lambda: "linux")
+    cfg = ramble.config.Configuration()
+    ramble.config._add_platform_scope(cfg, ramble.config.ConfigScope, "user", str(tmp_path))
+
+    expected_name = os.path.join("user", "linux")
+    assert expected_name in cfg.scopes
+    scope = cfg.scopes[expected_name]
+    assert scope.path == os.path.join(str(tmp_path), "linux")
+    assert scope.is_platform_dependent
