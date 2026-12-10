@@ -12,9 +12,7 @@ import re
 import sys
 
 # Packages with special locations
-_LOCATIONS = {
-    "sbang": "bin/sbang",
-}
+_LOCATIONS = {}
 
 
 def main():
