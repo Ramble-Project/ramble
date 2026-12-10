@@ -67,6 +67,7 @@ import ramble.schema.variables
 import ramble.schema.variants
 import ramble.schema.workspace
 import ramble.schema.zips
+import ramble.util.platform
 
 # Hacked yaml for configuration files preserves line numbers.
 import ramble.util.ramble_yaml as ryaml
@@ -74,9 +75,6 @@ from ramble.error import RambleError
 from ramble.util import cpus
 from ramble.util.logger import logger
 from ramble.util.ramble_yaml import load_config
-
-import spack.compilers  # noqa: F401 - required before spack.platforms to avoid circular import
-import spack.platforms
 
 #: Dict from section names -> schema for that section
 section_schemas: Dict[str, Dict[str, Any]] = {
@@ -858,7 +856,7 @@ command_line_scopes: List[str] = []
 
 def _add_platform_scope(cfg, scope_type, name, path):
     """Add a platform-specific subdirectory for the current platform."""
-    platform = spack.platforms.host().name
+    platform = ramble.util.platform.host_platform()
     plat_name = os.path.join(name, platform)
     plat_path = os.path.join(path, platform)
     cfg.push_scope(scope_type(plat_name, plat_path))

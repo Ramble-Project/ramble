@@ -29,7 +29,6 @@ from ramble.pkg_man.builtin.spack_lightweight import SpackRunner
 from ramble.util.command_runner import RunnerError
 from ramble.util.file_util import is_dry_run_path
 
-import spack.platforms
 import spack.util.executable
 
 
@@ -351,7 +350,7 @@ def default_config():
 
 
 @pytest.fixture(scope="session")
-def configuration_dir(tmpdir_factory, linux_os):
+def configuration_dir(tmpdir_factory):
     """Copies mock configuration files in a temporary directory. Returns the
     directory path.
     """
@@ -370,20 +369,6 @@ def configuration_dir(tmpdir_factory, linux_os):
 
     # Once done, cleanup the directory
     shutil.rmtree(str(tmpdir))
-
-
-@pytest.fixture(scope="session")
-def linux_os():
-    """Returns a named tuple with attributes 'name' and 'version'
-    representing the OS.
-    """
-    platform = spack.platforms.host()
-    name, version = "debian", "6"
-    if platform.name == "linux":
-        current_os = platform.operating_system("default_os")
-        name, version = current_os.name, current_os.version
-    LinuxOS = collections.namedtuple("LinuxOS", ["name", "version"])
-    return LinuxOS(name=name, version=version)
 
 
 @pytest.fixture(scope="session")

@@ -9,9 +9,8 @@
 
 import platform
 
+import ramble.util.platform
 import ramble.util.version
-
-import spack.platforms
 
 description = "debugging commands for troubleshooting Ramble"
 section = "developer"
@@ -24,10 +23,7 @@ def setup_parser(subparser):
 
 
 def report(args):
-    host_platform = spack.platforms.host()
-    host_os = host_platform.operating_system("frontend")
-    host_target = host_platform.target("frontend")
-    architecture = f"{host_platform}-{host_os}-{host_target}"
+    architecture = ramble.util.platform.host_architecture()
     print("* **Ramble:**", ramble.util.version.get_version())
     print("* **Python:**", platform.python_version())
     print("* **Platform:**", architecture)

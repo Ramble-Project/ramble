@@ -45,9 +45,7 @@ import llnl.util.lang
 import llnl.util.tty as tty
 from llnl.util.filesystem import mkdirp, rename
 
-import spack.compilers
 import spack.paths
-import spack.platforms
 import spack.schema
 import ramble.schema
 spack.schema.Validator = ramble.schema.Validator
@@ -755,6 +753,8 @@ command_line_scopes = []  # type: List[str]
 
 def _add_platform_scope(cfg, scope_type, name, path):
     """Add a platform-specific subdirectory for the current platform."""
+    import spack.platforms
+
     platform = spack.platforms.host().name
     plat_name = os.path.join(name, platform)
     plat_path = os.path.join(path, platform)
@@ -1275,6 +1275,8 @@ def use_configuration(*scopes_or_paths):
     config.clear_caches(), configuration.clear_caches()
 
     # Save and clear the current compiler cache
+    import spack.compilers
+
     saved_compiler_cache = spack.compilers._cache_config_file
     spack.compilers._cache_config_file = []
 
