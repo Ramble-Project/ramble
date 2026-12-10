@@ -11,9 +11,6 @@ import os
 import re
 import sys
 
-# Packages with special locations
-_LOCATIONS = {}
-
 
 def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -36,19 +33,12 @@ def main():
 
     copyright_expected_paths = {}
     for pkg in copyright_packages:
-        if pkg in _LOCATIONS:
-            copyright_expected_paths[pkg] = {_LOCATIONS[pkg]}
-        else:
-            copyright_expected_paths[pkg] = {
-                f"lib/ramble/external/{pkg}",
-                f"lib/ramble/external/{pkg}.py",
-            }
+        copyright_expected_paths[pkg] = {
+            f"lib/ramble/external/{pkg}",
+            f"lib/ramble/external/{pkg}.py",
+        }
 
     actual_relative_paths = set()
-
-    for rel_path in _LOCATIONS.values():
-        if os.path.exists(os.path.join(ramble_root, rel_path)):
-            actual_relative_paths.add(rel_path)
 
     if os.path.isdir(external_dir):
         for entry in os.listdir(external_dir):
