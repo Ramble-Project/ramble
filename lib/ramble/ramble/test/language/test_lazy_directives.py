@@ -31,6 +31,7 @@ def isolate_directive_registry():
     saved_to_dicts = dict(DirectiveMeta._directive_to_dicts)
     saved_dict_to_dirs = {k: list(v) for k, v in DirectiveMeta._dict_to_directives.items()}
     saved_functions = dict(DirectiveMeta._directive_functions)
+    saved_arg_specs = dict(DirectiveMeta._directive_arg_specs)
     saved_types = dict(DirectiveMeta._directive_types)
     saved_type_scoped = {k: set(v) for k, v in DirectiveMeta._type_scoped_dicts.items()}
     saved_shared = set(DirectiveMeta._shared_dict_names)
@@ -49,6 +50,8 @@ def isolate_directive_registry():
         DirectiveMeta._dict_to_directives[k] = v
     DirectiveMeta._directive_functions.clear()
     DirectiveMeta._directive_functions.update(saved_functions)
+    DirectiveMeta._directive_arg_specs.clear()
+    DirectiveMeta._directive_arg_specs.update(saved_arg_specs)
     DirectiveMeta._directive_types.clear()
     DirectiveMeta._directive_types.update(saved_types)
     DirectiveMeta._type_scoped_dicts.clear()

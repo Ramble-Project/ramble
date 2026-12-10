@@ -1083,7 +1083,7 @@ def register_validator(
     return _define_validator
 
 
-@shared_directive("required_utilities")
+@shared_directive("required_utilities", allow_extra_kwargs=True)
 def requires_utility(
     name: str,
     when=None,
@@ -1365,7 +1365,7 @@ def variable(
         scoped (bool): If True, prefix the variable name with ``{origin_type}::{obj.name}::``.
                        Defaults to False.
     """
-    error_context = kwargs.pop("error_context", "variable")
+    kwargs.pop("error_context", None)
     return _define_variable_directive(
         name=name,
         default=default,
@@ -1375,7 +1375,7 @@ def variable(
         expandable=expandable,
         track_used=track_used,
         when=when,
-        error_context=error_context,
+        error_context="variable",
         environment_variable_name=environment_variable_name,
         scoped=scoped,
         **kwargs,
@@ -1507,7 +1507,7 @@ def environment_variable(
     return _execute_environment_variable
 
 
-@shared_directive("class_variants")
+@shared_directive("class_variants", allow_extra_kwargs=True)
 def variant(
     name: str,
     default: Optional[Any] = None,
@@ -1783,6 +1783,14 @@ def when(condition):
 
 @contextlib.contextmanager
 def default_args(**kwargs):
+    """Apply default keyword arguments to directives within this context.
+
+    Only keyword arguments accepted by a directive's signature (or its
+    registered deprecated argument aliases) are forwarded to that directive,
+    unless the directive explicitly accepts arbitrary extra keyword arguments.
+    Explicit positional and keyword arguments passed directly to a directive
+    override values from ``default_args``.
+    """
     ramble.language.language_base.DirectiveMeta.push_default_args(kwargs)
     try:
         yield
@@ -1790,7 +1798,7 @@ def default_args(**kwargs):
         ramble.language.language_base.DirectiveMeta.pop_default_args()
 
 
-@shared_directive("object_modifiers")
+@shared_directive("object_modifiers", allow_extra_kwargs=True)
 def modifier(
     name: str,
     mode: Optional[str] = None,
