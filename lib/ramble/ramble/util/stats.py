@@ -11,7 +11,7 @@ import enum
 import functools
 import math
 import statistics
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from ramble.util.module_utils import import_module
 
@@ -58,7 +58,7 @@ class _StatsCache:
 
     def stdev(self) -> float:
         if self._stdev is None:
-            self._stdev = statistics.stdev(self._values)
+            self._stdev = statistics.stdev(self._values, xbar=self.mean())
         return self._stdev
 
     def max_decimal_places(self) -> int:
@@ -80,10 +80,31 @@ class StatsBase:
         return self._compute(values, _StatsCache(values))
 
     def _compute(self, values: List[float], cache: _StatsCache) -> Union[float, str]:
+        if type(self).compute is not StatsBase.compute:
+            return self.compute(values)
         raise NotImplementedError
 
     def get_unit(self, unit: str) -> str:
         return unit
+
+    def _report(
+        self, values: List[float], unit: str, cache: _StatsCache
+    ) -> Tuple[Union[float, str], str, str]:
+        label = f"summary::{self.name}"
+        if len(values) < self.min_count:
+            return (NA, "", label)
+        return (self._compute(values, cache), self.get_unit(unit), label)
+
+    def report(self, values: List[float], unit: str) -> Tuple[Union[float, str], str, str]:
+        return self._report(values, unit, _StatsCache(values))
+
+    @classmethod
+    def report_many(
+        cls, stats: Sequence["StatsBase"], values: List[float], unit: str
+    ) -> List[Tuple[Union[float, str], str, str]]:
+        """Compute report tuples for stats while sharing intermediate values."""
+        cache = _StatsCache(values)
+        return [statistic._report(values, unit, cache) for statistic in stats]
 
 
 class StatsMin(StatsBase):
@@ -132,7 +153,9 @@ class StatsVar(StatsBase):
         return f"{unit}^2"
 
     def _compute(self, values: List[float], cache: _StatsCache) -> float:
-        return round(statistics.variance(values), 2 * cache.max_decimal_places())
+        return round(
+            statistics.variance(values, xbar=cache.mean()), 2 * cache.max_decimal_places()
+        )
 
 
 class StatsStdev(StatsBase):
@@ -269,12 +292,4 @@ all_stats = [
 
 def report_all(values: List[float], unit: str) -> List[Tuple[Union[float, str], str, str]]:
     """Compute report tuples for all_stats while sharing intermediate values."""
-    cache = _StatsCache(values)
-    results: List[Tuple[Union[float, str], str, str]] = []
-    for statistic in all_stats:
-        label = f"summary::{statistic.name}"
-        if len(values) < statistic.min_count:
-            results.append((NA, "", label))
-        else:
-            results.append((statistic._compute(values, cache), statistic.get_unit(unit), label))
-    return results
+    return StatsBase.report_many(all_stats, values, unit)
