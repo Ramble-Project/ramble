@@ -26,17 +26,3 @@ Files that are dual-licensed as Apache-2.0 OR MIT contain the following
 text in the license header:
 
     SPDX-License-Identifier: (Apache-2.0 OR MIT)
-
-
-External Packages
--------------------
-
-Ramble includes the sbang tool directly in bin/sbang. This package is covered
-by a permissive license. A summary listing follows. See the license included
-with the package for full details.
-
-PackageName: sbang
-PackageHomePage: https://github.com/spack/sbang
-PackageLicenseDeclared: Apache-2.0 OR MIT
-
-
