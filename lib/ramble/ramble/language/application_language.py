@@ -230,7 +230,7 @@ def executable(
     return _execute_executable
 
 
-@application_directive("inputs")
+@application_directive("inputs", allow_extra_kwargs=True)
 def input_file(
     name,
     url,

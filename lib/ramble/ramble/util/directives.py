@@ -36,10 +36,21 @@ def wrap_named_directive_class_level(name):
             for dict_name in lb.DirectiveMeta._directive_to_dicts.get(directive_name, ()):
                 lb.ensure_instance_directive_copy(self, dict_name)
 
+        prepared_kwargs = lb.DirectiveMeta._prepare_directive_kwargs(
+            directive_name,
+            args,
+            kwargs,
+            apply_default_args=False,
+            warn_unknown=(lb.DirectiveMeta._directive_call_depth == 0),
+            warn_stacklevel=4,
+        )
+
         lb.DirectiveMeta._executing_directives_depth += 1
+        lb.DirectiveMeta._directive_call_depth += 1
         try:
-            self._directive_functions[directive_name](*args, **kwargs)(self)
+            self._directive_functions[directive_name](*args, **prepared_kwargs)(self)
         finally:
+            lb.DirectiveMeta._directive_call_depth -= 1
             lb.DirectiveMeta._executing_directives_depth -= 1
 
     return _execute_directive
