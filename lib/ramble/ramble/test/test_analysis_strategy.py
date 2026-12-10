@@ -251,7 +251,7 @@ def test_forward_strategy_ignores_unformatted_context_regex_groups(tmpdir):
                             "regex": shared_regex,
                             "group": "val",
                             "fom_name_expanded": "Value",
-                            "units": "s",
+                            "units": "{val_unit}",
                             "units_expanded": "s",
                             "origin": "test",
                             "origin_type": "application",
@@ -282,6 +282,7 @@ def test_forward_strategy_ignores_unformatted_context_regex_groups(tmpdir):
     assert app.result.contexts[0]["name"] == "Size: 64"
     assert app.result.contexts[0]["context_vars"] == {"size": "64"}
     assert app.result.contexts[0]["foms"][0]["value"] == "2.5"
+    assert app.result.contexts[0]["foms"][0]["units"] == "s"
 
 
 def test_hpl_problem_name_context_includes_tv():

@@ -4160,6 +4160,11 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
                                     if is_inmem
                                     else _expand_var(source_def["regex"])
                                 )
+                                # If expansion works (i.e., it doesn't rely on the matched fom
+                                # groups), then cache it here to avoid repeated expansion later.
+                                units_expanded = _try_expand_var_or_none(
+                                    source_def["units"], self.expander
+                                )
                                 fom_def = {
                                     "origin": source.name,
                                     "origin_type": source.origin_type,
@@ -4172,7 +4177,11 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
                                             source_def["group_name"]
                                         )
                                     ),
-                                    "units": _expand_var(source_def["units"]),
+                                    "units": (
+                                        units_expanded
+                                        if units_expanded is not None
+                                        else _expand_var(source_def["units"])
+                                    ),
                                     "regex": (
                                         ""
                                         if is_inmem
@@ -4191,11 +4200,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
                                     "fom_map_key": source_def["fom_map_key"],
                                     "formula": source_def.get("formula"),
                                     "extra_vars": extra_vars,
-                                    # If expansion works (i.e., it doesn't rely on the matched fom
-                                    # groups), then cache it here to avoid repeated expansion later.
-                                    "units_expanded": _try_expand_var_or_none(
-                                        source_def["units"], self.expander
-                                    ),
+                                    "units_expanded": units_expanded,
                                     "fom_name_expanded": _try_expand_var_or_none(
                                         fom, self.expander
                                     ),

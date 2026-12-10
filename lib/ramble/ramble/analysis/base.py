@@ -109,7 +109,7 @@ class AnalysisStrategyBase(metaclass=ApplicationMeta):
         logger.debug(f" --- Matched fom {fom_name}")
 
         if fom_conf["units_expanded"] is not None:
-            fom_unit = fom_conf["units"]
+            fom_unit = fom_conf["units_expanded"]
         else:
             fom_unit = app.expander.expand_var(
                 fom_conf["units"],
