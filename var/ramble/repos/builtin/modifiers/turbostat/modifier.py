@@ -154,7 +154,6 @@ fi
         "turbostat_executable",
         regex=r"turbostat results for executable:\s*(?P<exe_name>\S+)",
         output_format="turbostat on {exe_name}",
-        log_file="{turbostat_log}",
     )
 
     figure_of_merit(

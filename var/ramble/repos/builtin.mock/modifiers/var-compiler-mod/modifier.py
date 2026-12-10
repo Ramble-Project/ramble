@@ -18,7 +18,7 @@ class VarCompilerMod(BasicModifier):
     mode("test_mode", description="A test mode")
     default_mode("test_mode")
 
-    variable(
+    modifier_variable(
         "mod_compiler_spec",
         default="gcc@13.1.0",
         description="Compiler spec defined in modifier",
