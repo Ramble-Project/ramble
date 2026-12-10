@@ -2585,7 +2585,7 @@ cd "{experiment_run_dir}"
             )
 
         if not base_section.get(namespace.variables):
-            base_section[namespace.variables] = syaml.syaml_dict()
+            base_section[namespace.variables] = ryaml.ryaml_dict()
         base_section[namespace.variables].update(new_vars)
 
         if not dry_run:
