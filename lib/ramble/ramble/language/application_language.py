@@ -7,12 +7,14 @@
 # except according to those terms.
 
 import functools
+from typing import Any, Dict, List, Optional, Union
 
 import ramble.definitions.variables
 import ramble.language.language_helpers
 import ramble.language.shared_language
 import ramble.workload
 from ramble.error import DirectiveError
+from ramble.util.output_capture import OUTPUT_CAPTURE
 
 """This package contains directives that can be used within an application.
 
@@ -67,10 +69,15 @@ def workload(
     its application.
 
     Args:
-        executable (str): The name of an executable to be used
-        executables (str): A list of executable names to be used
-        input (str): Optional, name of an input be used
-        inputs (str): Optional, A list of input names that will be used
+        name (str): Name of the workload
+        executables (list[str] | None): A list of executable names to be used
+        executable (str | None): The name of an executable to be used
+        input (str | None): Optional name of an input to be used
+        inputs (list[str] | None): Optional list of input names that will be used
+        tags (list[str] | str | None): Optional tags associated with this workload
+        when (str | list[str] | None): Condition(s) to apply to directive
+        where (list[str] | str | None): Optional filter predicates selecting experiments
+        exclude_where (list[str] | str | None): Optional filter predicates excluding experiments
 
     One of executable, or executables is required as an input argument.
     """
@@ -107,7 +114,11 @@ def workload_group(name, workloads=None, mode=None, when=None, **kwargs):
 
     Args:
         name (str): The name of the group
-        workloads (list(str) | None): A list of workloads to be grouped
+        workloads (list[str] | None): A list of workloads to be grouped
+        mode (str | None): Merge behavior if the group already exists under the
+            same ``when`` conditions. Use ``"append"`` to extend the existing
+            group; otherwise overwrites by default.
+        when (str | list[str] | None): Condition(s) to apply to directive
     """
     if workloads is None:
         workloads = []
@@ -153,7 +164,20 @@ def workload_group(name, workloads=None, mode=None, when=None, **kwargs):
 
 
 @application_directive("executables")
-def executable(name, template, when=None, **kwargs):
+def executable(
+    name: str,
+    template: Union[str, List[str]],
+    when: Optional[Union[str, List[str]]] = None,
+    *,
+    use_mpi: bool = False,
+    mpi: bool = False,
+    variables: Optional[Dict[str, Any]] = None,
+    redirect: Optional[str] = "{log_file}",
+    output_capture: Any = OUTPUT_CAPTURE.DEFAULT,
+    run_in_background: bool = False,
+    allow_extension: bool = False,
+    **kwargs,
+):
     """Adds an executable to this application
 
     Defines a new executable that can be used to configure workloads and
@@ -164,18 +188,21 @@ def executable(name, template, when=None, **kwargs):
     Args:
         name (str): Name of the executable
         template (list[str] | str): The template command this executable should generate from
-        use_mpi (bool): determines if this executable should be
-            wrapped with an `mpirun` like command or not
-        mpi (bool): Alias for ``use_mpi``
-        variables (dict): Dictionary of variable definitions to use for this
+        when (str | list[str] | None): Condition(s) to apply to directive
+        use_mpi (bool): Determines if this executable should be
+            wrapped with an ``mpirun`` like command or not. Defaults to False.
+        mpi (bool): Alias for ``use_mpi``. Defaults to False.
+        variables (dict | None): Dictionary of variable definitions to use for this
             executable only
-        redirect (str): Optional, sets the path for outputs to be written to.
-            defaults to {log_file}
-        output_capture (str): Optional, Declare which output (stdout, stderr,
-            both) to capture. Defaults to stdout
-        run_in_background (bool): Optional, Declare if the command should
+        redirect (str | None): Optional, sets the path for outputs to be written to.
+            Defaults to ``"{log_file}"``
+        output_capture (ramble.util.output_capture.OUTPUT_CAPTURE | str | None): Optional, declare
+            which output (stdout, stderr, both) to capture. Defaults to
+            ``OUTPUT_CAPTURE.DEFAULT``
+        run_in_background (bool): Optional, declare if the command should
             run in the background. Defaults to False
-        when (list | None): List of when conditions to apply to directive
+        allow_extension (bool): Optional, declare if subsequent directives may extend
+            this executable. Defaults to False
     """
 
     def _execute_executable(app):
@@ -187,7 +214,17 @@ def executable(name, template, when=None, **kwargs):
             app.executables[when_set] = {}
 
         app.executables[when_set][name] = CommandExecutable(
-            name=name, template=template, when=when_list, **kwargs
+            name=name,
+            template=template,
+            use_mpi=use_mpi,
+            mpi=mpi,
+            variables=variables,
+            redirect=redirect,
+            output_capture=output_capture,
+            run_in_background=run_in_background,
+            allow_extension=allow_extension,
+            when=when_list,
+            **kwargs,
         )
 
     return _execute_executable
@@ -287,7 +324,7 @@ def workload_variable(
         strict (bool): If True (the default) and values is not None, the variable's value
                        will be validated against the values list.
         workload (str): Single workload this variable is used in
-        workloads (list): List of modes this variable is used in
+        workloads (list): List of workloads this variable is used in
         workload_group (str): Name of workload group this variable is used in.
         workload_defaults (dict): Dictionary mapping workload names to default values.
                                   Mututally exclusive with workload, workloads, workload_group,
@@ -516,6 +553,13 @@ def stage_files(
     name=None,
     method="user-defined",
     when=None,
+    *,
+    use_mpi: bool = False,
+    mpi: bool = False,
+    variables: Optional[Dict[str, Any]] = None,
+    redirect: Optional[str] = "{log_file}",
+    output_capture: Any = OUTPUT_CAPTURE.DEFAULT,
+    run_in_background: bool = False,
     **kwargs,
 ):
     """Adds an executable that stages an input file or directory.
@@ -533,12 +577,24 @@ def stage_files(
         dst (str | None): The destination path. If src is passed in, and dst is
                           not, dst defaults to the experiment_run_dir.
         stages (list(tuple(str, str)) | None): A list of tuples describing pairs
-                                               of src, dest locations to stage.
+                                               of (src, dst) locations to stage.
         name (str | None): The name of the executable. Defaults to 'stage-files'.
         method (str): The method to use for this stage. Can be one of:
                       "user-defined", "cp", "rsync", "symbolic_link",
                       "hard_link", "install"
-        when (list | None): List of when conditions to apply to this directive.
+        when (str | list[str] | None): Condition(s) to apply to this directive.
+        use_mpi (bool): Determines if this executable should be wrapped with an
+                        ``mpirun``-like command. Defaults to False.
+        mpi (bool): Alias for ``use_mpi``. Defaults to False.
+        variables (dict | None): Dictionary of variable definitions to use for
+                                 this executable only.
+        redirect (str | None): Optional path for outputs to be written to.
+                               Defaults to ``"{log_file}"``.
+        output_capture (ramble.util.output_capture.OUTPUT_CAPTURE | str | None): Optional output
+            stream (stdout, stderr, both) to capture. Defaults to
+            ``OUTPUT_CAPTURE.DEFAULT``.
+        run_in_background (bool): If True, run the command in the background.
+                                  Defaults to False.
     """
 
     valid_methods = ["user-defined", "cp", "rsync", "symbolic_link", "hard_link", "install"]
@@ -609,7 +665,17 @@ def stage_files(
                 template.append(f"{stage_cmd} {pair_src} {pair_dst}")
 
         app.executables[when_set][exec_name] = CommandExecutable(
-            name=exec_name, template=template, allow_extension=True, when=when_list, **kwargs
+            name=exec_name,
+            template=template,
+            use_mpi=use_mpi,
+            mpi=mpi,
+            variables=variables,
+            redirect=redirect,
+            output_capture=output_capture,
+            run_in_background=run_in_background,
+            allow_extension=True,
+            when=when_list,
+            **kwargs,
         )
 
     return _execute_stage_files
