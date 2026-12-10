@@ -69,29 +69,29 @@ def supported_shell(request):
     return shell
 
 
-def _completion_script(invocations):
+def _completion_script(invocations, setup_lines=None):
     """Build a shell script that sources ramble and echoes each completion result."""
     setup_env = os.path.join(paths.share_path, "setup-env.sh")
 
-    lines = [f'source "{setup_env}"']
+    lines = [f'source "{setup_env}"', *(setup_lines or [])]
     for index, invocation in enumerate(invocations):
         lines.append(f'echo "{_CASE_MARKER}{index}:$(_ramble_completions {invocation})"')
 
     return "\n".join(lines) + "\n"
 
 
-def _run_completions(tmpdir, invocations, shell="bash"):
+def _run_completions(tmpdir, invocations, shell="bash", setup_lines=None, env=None):
     """Run invocations under shell, returning {index: completion output}."""
     script_path = str(tmpdir.join(f"test_completion.{shell}"))
     with open(script_path, "w", encoding="utf-8") as f:
-        f.write(_completion_script(invocations))
+        f.write(_completion_script(invocations, setup_lines=setup_lines))
 
     process = subprocess.run(
         [shell, script_path],
         capture_output=True,
         text=True,
         cwd=str(tmpdir),
-        env=os.environ.copy(),
+        env=os.environ.copy() if env is None else env,
         check=False,
         timeout=600,
     )
@@ -226,3 +226,128 @@ ramble workspace remove -y {ws_name} > /dev/null 2>&1
     words = output.split()
     assert ws_name in words
     assert "Workspaces" not in words
+
+
+def test_workspace_activate_create_completion_cache_invalidation(tmpdir, supported_shell):
+    """Test `--create` flag completion and cache invalidation when creating a named workspace."""
+    setup_env = os.path.join(paths.share_path, "setup-env.sh")
+    script_path = str(tmpdir.join(f"test_ws_activate_create_comp.{supported_shell}"))
+    ws_name = f"test_ws_autocomp_create_{supported_shell}"
+    with open(script_path, "w", encoding="utf-8") as f:
+        f.write(f"""source "{setup_env}"
+echo "{_CASE_MARKER}_FLAGS:$(_ramble_completions ramble workspace activate -)"
+# Seed a stale RAMBLE_WORKSPACES cache before creating the workspace
+RAMBLE_WORKSPACES="stale_cached_ws"
+ramble workspace activate --create {ws_name} 2> /dev/null
+echo "{_CASE_MARKER}_AFTER:$(_ramble_completions ramble workspace activate '')"
+ramble workspace deactivate > /dev/null 2>&1
+""")
+
+    try:
+        process = subprocess.run(
+            [supported_shell, script_path],
+            capture_output=True,
+            text=True,
+            cwd=str(tmpdir),
+            env=os.environ.copy(),
+            check=False,
+        )
+        assert process.returncode == 0, f"{supported_shell} failed with {process.stderr}"
+        flags_output = ""
+        after_output = ""
+        for line in process.stdout.splitlines():
+            if line.startswith(f"{_CASE_MARKER}_FLAGS:"):
+                flags_output = line.partition(":")[2]
+            elif line.startswith(f"{_CASE_MARKER}_AFTER:"):
+                after_output = line.partition(":")[2]
+        assert "--create" in flags_output.split()
+        after_words = after_output.split()
+        assert "stale_cached_ws" not in after_words
+        assert ws_name in after_words
+    finally:
+        subprocess.run(
+            [paths.ramble_script, "workspace", "rm", "-y", ws_name],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+
+def test_cd_and_location_completion(tmpdir, supported_shell):
+    """Test completion of targets for ramble cd and ramble location."""
+    ws_dir = str(tmpdir.mkdir("ws_cd_comp"))
+    os.makedirs(os.path.join(ws_dir, "configs", "auxiliary_software_files"))
+    os.makedirs(os.path.join(ws_dir, "shared", "licenses"))
+    os.makedirs(os.path.join(ws_dir, "experiments", "basic", "test_wl", "scale_1"))
+
+    no_ws = _run_completions(
+        tmpdir,
+        ["ramble cd ''", f"ramble -D '{ws_dir}' cd ''"],
+        shell=supported_shell,
+        setup_lines=["unset RAMBLE_WORKSPACE"],
+    )
+    no_ws_words = {idx: val.split() for idx, val in no_ws.items()}
+    assert "root" in no_ws_words[0]
+    assert "configs" not in no_ws_words[0]
+    assert "configs" in no_ws_words[1]
+    assert "scale_1" in no_ws_words[1]
+
+    active_ws = _run_completions(
+        tmpdir,
+        [
+            "ramble cd ''",
+            "ramble location ''",
+            "ramble cd shared/",
+            "ramble location root/share/",
+            "ramble cd repos/",
+            "ramble -W cd ''",
+            "ramble cd -r share/",
+            "ramble cd --fg two-nodes ''",
+        ],
+        shell=supported_shell,
+        setup_lines=[f'export RAMBLE_WORKSPACE="{ws_dir}"'],
+    )
+    words = {idx: val.split() for idx, val in active_ws.items()}
+
+    # With an active workspace, existing subdirs and experiment targets are suggested
+    for idx in (0, 1):
+        assert {
+            "configs",
+            "experiments",
+            "basic",
+            "test_wl",
+            "basic.test_wl",
+            "scale_1",
+            "basic.test_wl.scale_1",
+        }.issubset(words[idx])
+        assert "deployments" not in words[idx]
+
+    # Subpath and scoped completions
+    assert "shared/licenses" in words[2]
+    assert "root/share/ramble" in words[3]
+    assert {"repos/builtin", "repos/builtin.mock"}.issubset(words[4])
+    assert "configs" not in words[5]
+    assert "scale_1" not in words[5]
+    assert "share/ramble" in words[6]
+    assert "scale_1" in words[7]
+
+
+def test_cd_custom_repo_completion(tmpdir, supported_shell):
+    """Test completion of custom registered repository namespaces and subpaths."""
+    custom_repo = str(tmpdir.join("custom_repo"))
+    env = {**os.environ, "HOME": str(tmpdir.mkdir("fake_home"))}
+
+    results = _run_completions(
+        tmpdir,
+        ["ramble cd ''", "ramble cd custom_lab_ns/"],
+        shell=supported_shell,
+        setup_lines=[
+            "unset RAMBLE_WORKSPACE RAMBLE_REPOS",
+            f'ramble repo create "{custom_repo}" custom_lab_ns > /dev/null 2>&1',
+            f'ramble repo add --scope user "{custom_repo}" > /dev/null 2>&1',
+        ],
+        env=env,
+    )
+
+    assert "custom_lab_ns" in results[0].split()
+    assert "custom_lab_ns/applications" in results[1].split()

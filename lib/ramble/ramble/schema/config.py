@@ -227,6 +227,16 @@ config_props["stage_method"] = {
     "default": "cp",
 }
 
+config_props["analyze_formats"] = {
+    "type": "array",
+    "default": ["text"],
+    "minItems": 1,
+    "items": {
+        "type": "string",
+        "enum": ["text", "json", "yaml"],
+    },
+}
+
 
 #: Full schema with metadata
 schema = {

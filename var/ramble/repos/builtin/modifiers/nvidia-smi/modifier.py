@@ -40,7 +40,7 @@ class NvidiaSmi(BasicModifier):
         modes=["standard"],
     )
 
-    archive_pattern("nvidia_smi_output.log", modes=["standard"])
+    archive_pattern("nvidia_smi_output.log", when=["nvidia-smi_mode=standard"])
 
     # FOMs from 'collect' executable
     # Example Output:
@@ -51,7 +51,6 @@ class NvidiaSmi(BasicModifier):
         "gpu",
         regex=r"^(?P<gpu_index>\d+),",
         output_format="GPU {gpu_index}",
-        log_file="{nvidia_smi_log}",
     )
 
     figure_of_merit(

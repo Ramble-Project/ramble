@@ -1,3 +1,4 @@
+# TODO: Remove once codecov_pr and codecov_push switch to ramble-codecov-unit-tests.yaml.
 data "google_secret_manager_secret_version" "codecov_token" {
   secret  = "ramble-codecov-token"
   version = "latest"
@@ -5,6 +6,12 @@ data "google_secret_manager_secret_version" "codecov_token" {
 
 locals {
   codecov_image = local.image_map[local.codecov_image_key]
+}
+
+resource "google_secret_manager_secret_iam_member" "codecov_token_accessor" {
+  secret_id = "ramble-codecov-token"
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${data.google_project.project.number}@cloudbuild.gserviceaccount.com"
 }
 
 resource "google_cloudbuild_trigger" "codecov_pr" {
@@ -34,6 +41,8 @@ resource "google_cloudbuild_trigger" "codecov_pr" {
 
   include_build_logs = "INCLUDE_BUILD_LOGS_WITH_STATUS"
 
+  # TODO: Switch to share/ramble/cloud-build/ramble-codecov-unit-tests.yaml and drop
+  # _CODECOV_TOKEN in a follow-up PR once existing open PRs include the new config.
   filename = "share/ramble/cloud-build/ramble-pr-unit-tests.yaml"
 
   substitutions = {
@@ -61,6 +70,8 @@ resource "google_cloudbuild_trigger" "codecov_push" {
 
   include_build_logs = "INCLUDE_BUILD_LOGS_WITH_STATUS"
 
+  # TODO: Switch to share/ramble/cloud-build/ramble-codecov-unit-tests.yaml and drop
+  # _CODECOV_TOKEN in a follow-up PR once existing open PRs include the new config.
   filename = "share/ramble/cloud-build/ramble-pr-unit-tests.yaml"
 
   substitutions = {

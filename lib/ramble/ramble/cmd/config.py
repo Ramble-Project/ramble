@@ -12,15 +12,13 @@ import shutil
 from typing import List
 
 import llnl.util.filesystem as fs
-from llnl.util import tty
 
 import ramble.cmd.common.arguments
 import ramble.config
 import ramble.util.editor
+import ramble.util.ramble_yaml as ryaml
 import ramble.workspace
 from ramble.util.logger import logger
-
-import spack.util.spack_yaml as syaml
 
 description = "get and set configuration options"
 section = "config"
@@ -232,7 +230,7 @@ def config_remove(args):
         path, _, value = path.rpartition(":")
         existing = ramble.config.get(path, scope=scope)
 
-    value = syaml.load(value)
+    value = ryaml.load(value)
 
     if isinstance(existing, list):
         values = value if isinstance(value, list) else [value]
@@ -316,7 +314,7 @@ def config_update(args) -> None:
             'be retrieved with "ramble config revert"'
         )
         logger.msg(msg)
-        proceed = bool(tty.get_yes_or_no("Do you want to proceed?", default=False))
+        proceed = bool(logger.get_yes_or_no("Do you want to proceed?", default=False))
 
     if not proceed:
         logger.die("Operation aborted.")
@@ -387,7 +385,7 @@ def config_revert(args):
             msg += "\t[scope={0.scope}, bkp={0.bkp}]\n".format(entry)
         msg += "This operation cannot be undone."
         logger.msg(msg)
-        proceed = bool(tty.get_yes_or_no("Do you want to proceed?", default=False))
+        proceed = bool(logger.get_yes_or_no("Do you want to proceed?", default=False))
 
     if not proceed:
         logger.die("Operation aborted.")

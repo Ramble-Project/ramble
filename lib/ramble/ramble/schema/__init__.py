@@ -8,7 +8,8 @@
 """This module contains jsonschema files for all of Ramble's YAML formats."""
 
 import llnl.util.lang
-import llnl.util.tty
+
+from ramble.util.logger import logger
 
 # jsonschema is imported lazily as it is heavy to import
 # and increases the start-up time
@@ -35,18 +36,18 @@ def _make_validator():
 
         is_error = deprecated["error"]
         if not is_error:
-            llnl.util.tty.warn(msg)
+            logger.warn(msg)
         else:
             yield jsonschema.ValidationError(msg)
 
-    import spack.util.spack_yaml as syaml
+    import ramble.util.ramble_yaml as ryaml
 
-    # Ramble's YAML loader represents `true`/`false` as `syaml_bool`, which derives from
+    # Ramble's YAML loader represents `true`/`false` as `ryaml_bool`, which derives from
     # `int` rather than `bool`, so jsonschema's stock `isinstance(instance, bool)` check
     # rejects it. Redefine the "boolean" type check to accept it, otherwise every boolean
     # in every Ramble config file fails validation.
     type_checker = jsonschema.Draft4Validator.TYPE_CHECKER.redefine(
-        "boolean", lambda checker, instance: isinstance(instance, (bool, syaml.syaml_bool))
+        "boolean", lambda checker, instance: isinstance(instance, (bool, ryaml.ryaml_bool))
     )
 
     ValidatorClass = jsonschema.validators.extend(

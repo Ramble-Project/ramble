@@ -217,13 +217,22 @@ will activate a workspace until it is deactivated, while
 
 .. code-block:: console
 
-    $ ramble -D <path_to_workspace workspace ...
+    $ ramble -D <path_to_workspace> workspace ...
 
     or
 
     $ ramble -w <workspace_name> workspace ...
 
 will activate a workspace for the specific command.
+
+To create a workspace if it does not already exist and activate it in a single command (or simply activate it if it already exists), pass ``--create``:
+
+.. code-block:: console
+
+    $ ramble workspace activate --create <name_of_workspace>
+    $ ramble workspace activate --create -d <path_to_workspace>
+
+Unlike ``ramble workspace create -a``, which always expects to create a new workspace (and fails if a named workspace already exists), ``ramble workspace activate --create`` can be run repeatedly to ensure the workspace exists and is active, and supports activation options such as ``-p`` and ``--fg``.
 
 To indicate the activated workspace, an option ``-p`` can be supplied to the ``activate`` command.
 This updates the shell prompt to display the name of the currently active workspace.
@@ -240,13 +249,77 @@ at the desired configuration granularity.
     $ ramble config add 'config:enable_workspace_prompt:true'
 
 
-A filter group can also be persistently activated for a workspace session by passing the ``-fg`` / ``--filter-group`` flag to the ``activate`` command:
+A filter group can also be persistently activated for a workspace session by passing the ``--fg`` / ``--filter-group`` flag to the ``activate`` command:
 
 .. code-block:: console
 
-    $ ramble workspace activate <workspace_name> -fg small-scale
+    $ ramble workspace activate <workspace_name> --fg small-scale
 
 This will export the ``RAMBLE_ACTIVE_FILTER_GROUP`` environment variable to the shell, which will be used by subsequent workspace commands as the default filter group. Deactivating the workspace will unset this variable.
+
+
+---------------------
+Navigating Workspaces
+---------------------
+
+When shell support is sourced (``share/ramble/setup-env.sh``, ``setup-env.csh``,
+or ``setup-env.fish``), ``ramble cd`` navigates directly to workspaces,
+workspace subdirectories, experiments, software environments, input
+directories, and repositories. Its companion command ``ramble location`` prints
+the resolved directory path(s) to standard output for use in scripts:
+
+.. code-block:: console
+
+    $ ramble cd                              # active workspace root (or $RAMBLE_ROOT if none active)
+    $ ramble cd configs                      # active workspace configs/ directory
+    $ ramble cd software/spack               # subpath under a workspace subdirectory
+    $ ramble cd my_experiment                # experiment, workload, or application run directory
+    $ ramble cd hpcg.standard                # workload run directory using its full namespace
+    $ ramble cd hpcg.standard.my_experiment  # experiment run directory using its full namespace
+    $ ramble cd -i 2                         # primary experiment with experiment_index 2
+    $ ramble cd -s -i 2                      # software environment ({env_path}) for experiment index 2
+    $ ramble cd -s hpcg.standard.my_exp      # software environment for a matched experiment or workload
+    $ ramble cd --input-dir my_experiment    # workload input directory ({workload_input_dir}) for an experiment
+    $ ramble cd --input-dir hpcg.standard    # workload input directory ({workload_input_dir}) for a workload
+    $ ramble cd --input-dir hpcg             # application input directory ({application_input_dir})
+    $ ramble -w other_ws cd shared           # subdirectory inside another workspace
+    $ ramble -D /path/to/ws cd configs       # subdirectory inside an anonymous workspace
+    $ ramble cd --repo my_repo               # registered object repository
+
+Targeting experiments, software environments, and input directories uses the
+same selection mechanism:
+
+* **Short names, full namespaces, subpaths, and globs:** Targets can be a short
+  name (e.g., ``my_experiment``, ``standard``, ``hpcg``), a full dotted
+  namespace (e.g., ``hpcg.standard``, ``hpcg.standard.my_experiment``) to
+  disambiguate overlaps across applications or workloads, a ``/``-delimited
+  subpath (e.g., ``hpcg/standard``), or a glob pattern (e.g., ``'*scale*'``).
+  Tab completion suggests both short names and dotted namespaces.
+* **Composing with ``-s`` / ``--software-env`` and ``--input-dir``:** Both
+  flags resolve directories for the selected experiment(s), workload(s), or
+  application(s) and can be combined with a target, ``-e`` / ``--experiment``,
+  ``-i`` / ``--index``, or experiment filters (``--where``, ``--exclude-where``,
+  ``--filter-tags``, ``--fg``). Specifically, ``-s`` resolves each matched
+  experiment's ``{env_path}``
+  (``{workspace_root}/software/<package_manager>/<env_name>``) under whichever
+  package manager that experiment uses, while ``--input-dir`` resolves
+  ``{workload_input_dir}`` (for experiment or workload matches) or
+  ``{application_input_dir}`` (for application matches).
+* **Handling multiple matches:** When a target or filter matches multiple
+  directories (such as an ambiguous short workload name, a glob, or bare
+  ``ramble cd -s`` across multiple software environments or package managers),
+  ``ramble location`` prints all unique matching paths (one per line), whereas
+  ``ramble cd`` warns (listing the other matches) and navigates to the first
+  existing match.
+
+``ramble location`` accepts the same flags and targets without requiring paths
+to already exist on disk, and supports ``--first`` and ``--existing`` when
+filtering scripted output:
+
+.. code-block:: console
+
+    $ ramble location '*scale*'
+    $ ramble location --first --existing '*scale*'
 
 
 ------------------------------
@@ -794,6 +867,7 @@ An archive can be automatically uploaded to a mirror using:
 
 When Ramble creates an archive, it will collect the following files:
   * All files in ``$workspace/configs``
+  * Shared files in ``$workspace/shared`` (excluding secrets unless ``--include-secrets`` is passed, and excluding ``bootstrapped_utilities`` unless ``--include-utilities`` is passed)
   * Generated files for each software environment. (i.e. Each ``spack.yaml`` for spack environments)
 
 For each experiment, the following are collected:

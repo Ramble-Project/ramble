@@ -27,6 +27,19 @@ def test_dump_to_stream():
     assert stream.getvalue() == '{\n  "a": 1\n}'
 
 
+def test_dump_single_write():
+    writes = []
+
+    class RecordingStream:
+        def write(self, s):
+            writes.append(s)
+            return len(s)
+
+    data = {"a": 1, "b": [2, 3]}
+    json_util.dump(data, RecordingStream())
+    assert writes == ['{\n  "a": 1,\n  "b": [\n    2,\n    3\n  ]\n}']
+
+
 def test_dump_to_string():
     data = {"a": 1}
     assert json_util.dump(data) == '{\n  "a": 1\n}'

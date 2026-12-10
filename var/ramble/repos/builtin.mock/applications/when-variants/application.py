@@ -12,8 +12,6 @@ from ramble.appkit import *
 class WhenVariants(ExecutableApplication):
     name = "when-variants"
 
-    version("1.0", default=True)
-
     executable(
         "test_exec",
         template=[

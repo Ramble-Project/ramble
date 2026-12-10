@@ -180,7 +180,7 @@ def setup_parser(subparser):
     )
 
 
-def software_definitions(parser, args, unknown_args):
+def software_definitions(parser, args):
     """Perform software-definitions actions"""
     collect_definitions()
 

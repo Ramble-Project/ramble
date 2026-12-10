@@ -1384,13 +1384,15 @@ def version(
                 getattr(curr_preferred, "_defining_class", None) if curr_preferred else None
             )
 
-            if curr_preferred is None or (this_class is not None and curr_class != this_class):
+            if (
+                curr_preferred is None
+                or (this_class is not None and curr_class != this_class)
+                or curr_preferred.version == new_version.version
+            ):
                 for ver in obj.known_versions.values():
-                    ver.preferred = False
+                    if hasattr(ver, "preferred"):
+                        ver.preferred = False
                 new_version._defining_class = this_class
-            elif curr_preferred.version == new_version.version:
-                # Ignore identical preferred versions, which happens when app is subclassed
-                pass
             else:
                 raise ramble.language.language_base.DirectiveError(
                     f"Object {obj.name} already has a preferred version "

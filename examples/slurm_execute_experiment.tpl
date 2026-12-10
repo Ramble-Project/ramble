@@ -10,12 +10,12 @@
 # Variables surrounded by curly braces will be expanded
 # when generating a specific execution script.
 # Available variables are:
-#   - exp_dir (Will be replaced with the experiment directory)
+#   - experiment_run_dir (Will be replaced with the experiment directory)
 #   - command (Will be replaced with the command to run the experiment)
 #   - log_dir (Will be replaced with the logs directory)
-#   - exp_name (Will be replaced with the name of the experiment)
-#   - workload_dir (Will be replaced with the directory of the workload
-#   - app_name (Will be replaced with the name of the application)
+#   - experiment_name (Will be replaced with the name of the experiment)
+#   - workload_run_dir (Will be replaced with the directory of the workload)
+#   - application_name (Will be replaced with the name of the application)
 #   - n_nodes (Will be replaced with the required number of nodes)
 #   Any experiment parameters will be available as variables as well.
 

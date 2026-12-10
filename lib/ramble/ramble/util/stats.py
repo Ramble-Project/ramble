@@ -12,7 +12,7 @@ import math
 import statistics
 from typing import List, Tuple, Union
 
-from scipy.stats import norm, t
+from ramble.util.module_utils import import_module
 
 NA = "NA"
 
@@ -23,7 +23,7 @@ def _decimal_places(value: float) -> int:
     exponent = d.as_tuple().exponent
     if not isinstance(exponent, int):
         raise ValueError(f"Invalid decimal value {value}")
-    return -exponent
+    return max(0, -exponent)
 
 
 def _max_decimal_places(values: List[float]) -> int:
@@ -101,7 +101,7 @@ class StatsVar(StatsBase):
         return f"{unit}^2"
 
     def compute(self, values: List[float]) -> float:
-        return round(statistics.variance(values), _max_decimal_places(values))
+        return round(statistics.variance(values), 2 * _max_decimal_places(values))
 
 
 class StatsStdev(StatsBase):
@@ -123,7 +123,7 @@ class StatsCoefficientOfVariation(StatsBase):
         # calculate anyway and leave the interpretation to individual experiments.
         if not mean:
             return NA
-        return round(statistics.stdev(values) / mean, _max_decimal_places(values))
+        return round(statistics.stdev(values) / mean, 4)
 
     def get_unit(self, unit: str) -> str:
         # `unit` unused
@@ -133,6 +133,7 @@ class StatsCoefficientOfVariation(StatsBase):
 
 def _calculate_margin_of_error(values: List[float], cl: ConfidenceLevel) -> float:
     """Calculates the margin of error for a given confidence interval."""
+    scipy_stats = import_module("scipy.stats")
     n = len(values)
     stdev = statistics.stdev(values)
 
@@ -140,11 +141,11 @@ def _calculate_margin_of_error(values: List[float], cl: ConfidenceLevel) -> floa
     # For larger samples, the z-score is a good approximation.
     if n < 30:
         degrees_freedom = n - 1
-        t_score = float(t.ppf(1 - (1 - cl.value) / 2, degrees_freedom))
+        t_score = float(scipy_stats.t.ppf(1 - (1 - cl.value) / 2, degrees_freedom))
         return t_score * (stdev / math.sqrt(n))
     else:
         # Using z-score for confidence.
-        z_score = float(norm.ppf(1 - (1 - cl.value) / 2))
+        z_score = float(scipy_stats.norm.ppf(1 - (1 - cl.value) / 2))
         return z_score * (stdev / math.sqrt(n))
 
 

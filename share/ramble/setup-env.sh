@@ -11,44 +11,81 @@
 ########################################################################
 #
 # This file is part of Ramble and sets up the ramble environment for bash,
-# zsh, and dash (sh).  This includes environment modules and lmod support,
-# and it also puts ramble in your path. The script also checks that at least
-# module support exists, and provides suggestions if it doesn't. Source
-# it like this:
+# zsh, and dash (sh). It adds ramble to your PATH, enables tab completion
+# (for bash and zsh), and defines a shell wrapper so workspace activation
+# commands modify the current shell environment. Source it like this:
 #
 #    . /path/to/ramble/share/ramble/setup-env.sh
 #
 ########################################################################
-# This is a wrapper around the ramble command that forwards calls to
-# 'ramble load' and 'ramble unload' to shell functions.  This in turn
-# allows them to be used to invoke environment modules functions.
-#
-# 'ramble load' is smarter than just 'load' because it converts its
-# arguments into a unique Ramble spec that is then passed to module
-# commands.  This allows the user to use packages without knowing all
-# their installation details.
-#
-# e.g., rather than requiring a full spec for libelf, the user can type:
-#
-#     ramble load libelf
-#
-# This will first find the available libelf module file and use a
-# matching one.  If there are two versions of libelf, the user would
-# need to be more specific, e.g.:
-#
-#     ramble load libelf@0.8.13
-#
-# This is very similar to how regular ramble commands work and it
-# avoids the need to come up with a user-friendly naming scheme for
-# ramble module files.
+# This is a wrapper around the ramble command that intercepts workspace
+# commands that need to update environment variables in the current shell
+# (such as `ramble workspace activate`, `ramble workspace deactivate`,
+# and `ramble workspace create -a`).
 ########################################################################
 
-# prevent infinite recursion when ramble shells out (e.g., on cray for modules)
+# prevent infinite recursion when ramble shells out
 if [ -n "${_rmb_initializing:-}" ]; then
     exit 0
 fi
 export _rmb_initializing=true
 
+
+_ramble_scan_top_flags() {
+    _rmb_flags=""
+    _rmb_short_circuit=""
+    _rmb_shift_count=0
+    while [ ! -z ${1+x} ] && [ "${1#-}" != "${1}" ]; do
+        _rmb_flags="$_rmb_flags $1"
+        _rmb_shift_count=$((_rmb_shift_count + 1))
+        case "$1" in
+            -h|--help|-H|--all-help|-V|--version|-h*|-H*|-V*)
+                _rmb_short_circuit=1
+                ;;
+            --*|-w?*|-D?*|-c?*|-C?*) ;;
+            -*h*|-*H*|-*V*)
+                case "${1%%[wDcC]*}" in
+                    *h*|*H*|*V*) _rmb_short_circuit=1 ;;
+                esac
+                ;;
+        esac
+        case "$1" in
+            -w|--workspace|-D|--workspace-dir|-c|--config|-C|--config-scope|--color|--sorted-profile|--lines|--profile-restrictions)
+                shift
+                if [ ! -z ${1+x} ]; then
+                    _rmb_flags="$_rmb_flags $1"
+                    _rmb_shift_count=$((_rmb_shift_count + 1))
+                else
+                    break
+                fi
+                ;;
+        esac
+        shift
+    done
+    _rmb_subcommand=""
+    if [ ! -z ${1+x} ]; then
+        _rmb_subcommand="$1"
+    fi
+}
+
+_ramble_scan_cd_help() {
+    shift "$_rmb_shift_count"
+    shift
+    _rmb_cd_help=""
+    for _arg in "$@"; do
+        case "$_arg" in
+            --) break ;;
+            -h|--help|-h*) _rmb_cd_help=1; break ;;
+            --*|-i?*) ;;
+            -*h*)
+                case "${_arg%%i*}" in
+                    *h*) _rmb_cd_help=1; break ;;
+                esac
+                ;;
+        esac
+    done
+    unset _arg
+}
 
 _ramble_shell_wrapper() {
     # Store LD_LIBRARY_PATH variables from ramble shell function
@@ -64,36 +101,25 @@ _ramble_shell_wrapper() {
         emulate -L sh
     fi
 
-    # accumulate flags meant for the main ramble command
-    # the loop condition is unreadable, but it means:
-    #     while $1 is set (while there are arguments)
-    #       and $1 starts with '-' (and the arguments are flags)
-    _rmb_flags=""
-    while [ ! -z ${1+x} ] && [ "${1#-}" != "${1}" ]; do
-        _rmb_flags="$_rmb_flags $1"
-        shift
-    done
+    # Scan leading top-level flags without mutating "$@" so commands that pass
+    # "$@" directly preserve spaces and quoting in flag values (e.g. -D "/a b").
+    _ramble_scan_top_flags "$@"
 
-    # h and V flags don't require further output parsing.
-    if [ -n "$_rmb_flags" ] && \
-       [ "${_rmb_flags#*h}" != "${_rmb_flags}" ] || \
-       [ "${_rmb_flags#*V}" != "${_rmb_flags}" ];
-    then
-        command ramble $_rmb_flags "$@"
+    # h, H, and V flags don't require further output parsing.
+    if [ -n "$_rmb_short_circuit" ]; then
+        unset _rmb_short_circuit _rmb_shift_count
+        command ramble "$@"
         return
     fi
+    unset _rmb_short_circuit
 
-    # set the subcommand if there is one (if $1 is set)
-    _rmb_subcommand=""
-    if [ ! -z ${1+x} ]; then
-        _rmb_subcommand="$1"
-        shift
-    fi
-
-    # Filter out use and unuse.  For any other commands, just run the
-    # command.
+    # Intercept workspace, repo, and cd commands that modify the current shell environment.
+    # For any other commands, run directly.
     case $_rmb_subcommand in
         "workspace")
+            shift "$_rmb_shift_count"
+            shift
+            unset _rmb_shift_count
             _rmb_arg=""
             if [ -n "$1" ]; then
                 _rmb_arg="$1"
@@ -198,8 +224,38 @@ _ramble_shell_wrapper() {
             return
             ;;
 
+        "repo")
+            unset _rmb_shift_count
+            command ramble "$@"
+            _rs=$?
+            if [ $_rs -eq 0 ]; then
+                unset RAMBLE_REPOS
+            fi
+            return $_rs
+            ;;
+
+        "cd")
+            _ramble_scan_cd_help "$@"
+            unset _rmb_shift_count
+            if [ -n "$_rmb_cd_help" ]; then
+                unset _rmb_cd_help
+                command ramble "$@"
+            else
+                unset _rmb_cd_help
+                _cd_dir="$(export _RAMBLE_CD_WRAPPER=1; command ramble "$@")"
+                _rs=$?
+                if [ $_rs -eq 0 ] && [ -n "$_cd_dir" ]; then
+                    cd "$_cd_dir" || { _rs=$?; unset _cd_dir; return $_rs; }
+                fi
+                unset _cd_dir
+                return $_rs
+            fi
+            return
+            ;;
+
         *)
-            command ramble $_rmb_flags $_rmb_subcommand "$@"
+            unset _rmb_shift_count
+            command ramble "$@"
             ;;
     esac
 }
@@ -308,18 +364,6 @@ else
 fi
 _ramble_pathadd PATH "${_rmb_prefix%/}/bin"
 
-#
-# Check whether a function of the given name is defined
-#
-_ramble_fn_exists() {
-	LANG= type $1 2>&1 | grep -q 'function'
-}
-
-need_module="no"
-if ! _ramble_fn_exists use && ! _ramble_fn_exists module; then
-	need_module="yes"
-fi;
-
 # Define the ramble shell function with some informative no-ops, so when users
 # run `which ramble`, they see the path to ramble and where the function is from.
 eval "ramble() {
@@ -333,6 +377,8 @@ eval "ramble() {
 if [ "$_rmb_shell" = bash ]; then
     export -f ramble
     export -f _ramble_shell_wrapper
+    export -f _ramble_scan_top_flags
+    export -f _ramble_scan_cd_help
 fi
 
 # Identify and lock the python interpreter

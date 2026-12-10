@@ -1,5 +1,3 @@
-data "google_project" "project" {}
-
 data "google_secret_manager_secret_version" "slack_webhook" {
   secret  = "ramble-slack-webhook"
   version = "latest"

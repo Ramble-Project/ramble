@@ -11,12 +11,6 @@ import os
 import re
 import sys
 
-# Packages with special locations
-_LOCATIONS = {
-    "sbang": "bin/sbang",
-    "ruamel.yaml": "lib/ramble/external/ruamel",
-}
-
 
 def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -29,10 +23,6 @@ def main():
         print(f"Error: COPYRIGHT file not found at {copyright_path}", file=sys.stderr)
         return 1
 
-    if not os.path.isdir(external_dir):
-        print(f"Error: External directory not found at {external_dir}", file=sys.stderr)
-        return 1
-
     copyright_packages = set()
     with open(copyright_path, "r", encoding="utf-8") as f:
         content = f.read()
@@ -43,26 +33,20 @@ def main():
 
     copyright_expected_paths = {}
     for pkg in copyright_packages:
-        if pkg in _LOCATIONS:
-            copyright_expected_paths[pkg] = {_LOCATIONS[pkg]}
-        else:
-            copyright_expected_paths[pkg] = {
-                f"lib/ramble/external/{pkg}",
-                f"lib/ramble/external/{pkg}.py",
-            }
+        copyright_expected_paths[pkg] = {
+            f"lib/ramble/external/{pkg}",
+            f"lib/ramble/external/{pkg}.py",
+        }
 
     actual_relative_paths = set()
 
-    for rel_path in _LOCATIONS.values():
-        if os.path.exists(os.path.join(ramble_root, rel_path)):
+    if os.path.isdir(external_dir):
+        for entry in os.listdir(external_dir):
+            if entry.startswith(("__", ".")):
+                continue
+            full_path = os.path.join(external_dir, entry)
+            rel_path = os.path.relpath(full_path, ramble_root)
             actual_relative_paths.add(rel_path)
-
-    for entry in os.listdir(external_dir):
-        if entry.startswith(("__", ".")):
-            continue
-        full_path = os.path.join(external_dir, entry)
-        rel_path = os.path.relpath(full_path, ramble_root)
-        actual_relative_paths.add(rel_path)
 
     errors = []
 
@@ -88,7 +72,7 @@ def main():
             print(f"  - {err}")
         return 1
 
-    print("Verification successful: COPYRIGHT matches lib/ramble/external packages.")
+    print("Verification successful: COPYRIGHT matches bundled external packages.")
     return 0
 
 

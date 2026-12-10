@@ -286,6 +286,9 @@ class ModifierBase(ObjectMixin, metaclass=DirectiveMeta):
         """
 
     def modded_variables(self, app, extra_vars=None):
+        if not self.variable_modifications:
+            return {}
+
         mods = {}
 
         if extra_vars is None:

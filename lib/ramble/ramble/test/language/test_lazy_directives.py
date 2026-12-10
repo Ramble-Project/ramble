@@ -293,12 +293,20 @@ def test_subclass_directive_evaluation_when_parent_already_evaluated():
 
 
 def test_subclass_preferred_version_override():
-    """Verify that a subclass can override the parent's preferred version."""
+    """Verify that a subclass inherits or overrides the parent's preferred version."""
 
     class ParentVerApp(ExecutableApplication):
         name = "parent_ver_app"
         __module__ = "ramble.app"
         ramble.language.shared_language.version("1.0", preferred=True)
+
+    # Subclass without preferred=True inherits parent's preferred version
+    class InheritingChildVerApp(ParentVerApp):
+        name = "inheriting_child_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("3.0")
+
+    assert str(InheritingChildVerApp.preferred_version) == "1.0"
 
     class ChildVerApp(ParentVerApp):
         name = "child_ver_app"
@@ -307,6 +315,35 @@ def test_subclass_preferred_version_override():
 
     assert str(ParentVerApp.preferred_version.version) == "1.0"
     assert str(ChildVerApp.preferred_version.version) == "2.0"
+    assert ChildVerApp.known_versions["1.0"].preferred is False
+
+    # Subclass setting a lower preferred version still overrides the parent's higher one
+    class OlderChildVerApp(ChildVerApp):
+        name = "older_child_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("1.5", preferred=True)
+
+    assert str(OlderChildVerApp.preferred_version) == "1.5"
+    assert OlderChildVerApp.known_versions["2.0"].preferred is False
+    assert str(ChildVerApp.preferred_version) == "2.0"
+
+    # Subclass can explicitly un-prefer the parent's preferred version
+    class UnpreferredChildVerApp(ChildVerApp):
+        name = "unpreferred_child_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("2.0", preferred=False)
+
+    assert UnpreferredChildVerApp.preferred_version is None
+    assert str(ChildVerApp.preferred_version) == "2.0"
+
+    # Re-declaring an equivalent version keeps only one preferred entry and preserves class checks
+    class EquivalentVerApp(ExecutableApplication):
+        name = "equivalent_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("1.0", preferred=True)
+        ramble.language.shared_language.version("1.0.0", preferred=True)
+
+    assert [k for k, v in EquivalentVerApp.known_versions.items() if v.preferred] == ["1.0.0"]
 
     with pytest.raises(DirectiveError, match="already has a preferred version"):
 
@@ -317,6 +354,69 @@ def test_subclass_preferred_version_override():
             ramble.language.shared_language.version("2.0", preferred=True)
 
         _ = ConflictVerApp.preferred_version
+
+    with pytest.raises(DirectiveError, match="already has a preferred version"):
+
+        class RedeclareConflictVerApp(ExecutableApplication):
+            name = "redeclare_conflict_ver_app"
+            __module__ = "ramble.app"
+            ramble.language.shared_language.version("1.0", preferred=True)
+            ramble.language.shared_language.version("1.0", "updated", preferred=True)
+            ramble.language.shared_language.version("2.0", preferred=True)
+
+        _ = RedeclareConflictVerApp.preferred_version
+
+
+def test_preferred_version_setter_isolation_and_string_keys():
+    """Setting preferred_version must not mutate foreign ObjectVersion objects
+    and must store string keys in known_versions.
+    """
+    from packaging.version import Version as Pep440Version
+
+    from ramble.definitions.versions import ObjectVersion
+
+    class SetterVerApp(ExecutableApplication):
+        name = "setter_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("1.0", preferred=True)
+        ramble.language.shared_language.version("2.0")
+
+    inst = SetterVerApp("/not/a/path")
+    inst.preferred_version = inst.known_versions["2.0"]
+
+    assert [k for k, v in SetterVerApp.known_versions.items() if v.preferred] == ["1.0"]
+    assert [k for k, v in inst.known_versions.items() if v.preferred] == ["2.0"]
+
+    inst2 = SetterVerApp("/not/a/path")
+    inst2.preferred_version = ObjectVersion(version=Pep440Version("1.0"))
+    assert all(isinstance(k, str) for k in inst2.known_versions)
+    assert sorted(inst2.known_versions) == ["1.0", "2.0"]
+    assert [k for k, v in inst2.known_versions.items() if v.preferred] == ["1.0"]
+
+    inst2.preferred_version = None
+    assert inst2.preferred_version is None
+    assert str(SetterVerApp.preferred_version) == "1.0"
+
+    SetterVerApp.preferred_version = ObjectVersion(version=Pep440Version("2.0"))
+    assert all(isinstance(k, str) for k in SetterVerApp.known_versions)
+    assert [k for k, v in SetterVerApp.known_versions.items() if v.preferred] == ["2.0"]
+
+    class OtherVerApp(ExecutableApplication):
+        name = "other_ver_app"
+        __module__ = "ramble.app"
+        ramble.language.shared_language.version("3.0")
+
+    inst.preferred_version = OtherVerApp.known_versions["3.0"]
+    assert OtherVerApp.known_versions["3.0"].preferred is False
+    assert str(inst.preferred_version) == "3.0"
+
+    SetterVerApp.preferred_version = OtherVerApp.known_versions["3.0"]
+    assert OtherVerApp.known_versions["3.0"].preferred is False
+    assert str(SetterVerApp.preferred_version) == "3.0"
+
+    own_ver = inst.known_versions["1.0"]
+    inst.preferred_version = own_ver
+    assert inst.preferred_version is own_ver
 
 
 def test_class_level_attribute_preservation():
@@ -351,13 +451,13 @@ def test_class_level_attribute_preservation():
 
 def test_instance_preferred_version_preservation_on_clone(mutable_mock_apps_repo):
     """Verify that setting preferred_version on an instance is preserved across clone."""
-    import spack.version
+    from ramble.util.version import Version
 
     app = mutable_mock_apps_repo.get("basic")
     app.set_variables_and_variants({"workload_name": "test_wl"}, {}, None, None)
 
     class CustomVer:
-        version = spack.version.Version("99.99")
+        version = Version("99.99")
 
     app.preferred_version = CustomVer()
     assert str(app.preferred_version.version) == "99.99"
@@ -731,6 +831,7 @@ def test_utility_base_lazy_initialization():
         "bootstrappable",
         "missing_error_messages",
         "provided_executables",
+        "archive_excludes",
     ]:
         assert attr not in util.__dict__
 

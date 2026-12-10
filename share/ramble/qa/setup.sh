@@ -29,16 +29,6 @@ if [[ "$COVERAGE" == "true" ]]; then
     # these set up coverage for Python
     coverage=coverage
     coverage_run="coverage run"
-
-    # bash coverage depends on some other factors
-    mkdir -p coverage
-    bashcov=$(readlink -f ${QA_DIR}/bashcov)
-
-    # instrument scripts requiring shell coverage
-    if [ "$(uname -o)" != "Darwin" ]; then
-        # On darwin, #! interpreters must be binaries, so no sbang for bashcov
-        sed -i~ "s@#\!/bin/sh@#\!${bashcov}@"   "$RAMBLE_ROOT/bin/sbang"
-    fi
 fi
 
 #

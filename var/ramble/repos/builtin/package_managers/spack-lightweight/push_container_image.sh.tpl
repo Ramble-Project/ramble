@@ -9,7 +9,7 @@ if ! spack mirror list | awk '{print $1}' | grep -q "{container_registry_name}";
   exit 1
 fi
 
-url=$(spack mirror list | grep "{container_registry_name}" | awk '{print $3)')
+url=$(spack mirror list | grep "{container_registry_name}" | awk '{print $3}')
 echo "Pushing container image to registry at $url"
 spack buildcache push \
   --update-index \

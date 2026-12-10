@@ -80,7 +80,6 @@ class AmdUprof(BasicModifier):
         "uprof_function",
         regex=r"^\"(?P<func_name>[^\"]+)\",",
         output_format="Function {func_name}",
-        log_file="{uprof_report_file}",
     )
 
     figure_of_merit(
