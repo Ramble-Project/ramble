@@ -147,6 +147,7 @@ config_defaults = {
         "upload_threads": cpus.cpus_available(),
         "report_dirs": "~/.ramble/reports",
         "enable_strict_versions": True,
+        "analyze_formats": ["text"],
     }
 }
 
@@ -1228,7 +1229,10 @@ def merge_yaml(dest, source, path=None):
             current_path = path + [sk]
             should_override = _override(sk)
             if not should_override:
-                if len(current_path) == 2 and current_path[0] == "filter_groups":
+                if len(current_path) == 2 and (
+                    current_path[0] == "filter_groups"
+                    or (current_path[0] == "config" and current_path[1] == "analyze_formats")
+                ):
                     should_override = True
 
             if merge and not should_override:

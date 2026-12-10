@@ -383,3 +383,79 @@ ramble:
         content = f.read()
         assert "Status = SUCCESS" in content
         assert "config::experiment::check_calculated_size = PASSED" in content
+
+
+def test_analyze_formats_config(make_workspace_from_config):
+    """Test configuring default analyze output formats via config:analyze_formats."""
+    import json
+
+    import ramble.config
+
+    ws, ws_name = _setup_workspace(make_workspace_from_config)
+
+    def _clear_results():
+        for path in glob.glob(os.path.join(ws.results_dir, "results.*")):
+            os.remove(path)
+
+    # 1. User-scope config overrides default ['text'] without merging it back in
+    ramble.config.set("config:analyze_formats", ["json"], scope="user")
+    workspace("analyze", global_args=["-w", ws_name])
+    assert not os.path.exists(os.path.join(ws.results_dir, "results.latest.txt"))
+    json_path = os.path.join(ws.results_dir, "results.latest.json")
+    assert os.path.exists(json_path)
+    with open(json_path, encoding="utf-8") as f:
+        data = json.load(f)
+        assert "experiments" in data
+
+    # 2. Multiple formats in config
+    _clear_results()
+    ramble.config.set("config:analyze_formats", ["text", "json"], scope="user")
+    workspace("analyze", global_args=["-w", ws_name])
+    assert os.path.exists(os.path.join(ws.results_dir, "results.latest.txt"))
+    assert os.path.exists(os.path.join(ws.results_dir, "results.latest.json"))
+    assert not os.path.exists(os.path.join(ws.results_dir, "results.latest.yaml"))
+
+    # 3. CLI -f/--formats overrides config:analyze_formats
+    _clear_results()
+    workspace("analyze", "-f", "yaml", global_args=["-w", ws_name])
+    assert not os.path.exists(os.path.join(ws.results_dir, "results.latest.txt"))
+    assert not os.path.exists(os.path.join(ws.results_dir, "results.latest.json"))
+    assert os.path.exists(os.path.join(ws.results_dir, "results.latest.yaml"))
+
+
+def test_analyze_formats_workspace_config(make_workspace_from_config):
+    """Test configuring config:analyze_formats inside workspace ramble.yaml."""
+    import ramble.config
+
+    test_config = """
+ramble:
+  config:
+    analyze_formats:
+      - json
+  variables:
+    mpi_command: ''
+    batch_submit: 'batch_submit {execute_experiment}'
+    processes_per_node: '1'
+  applications:
+    hostname:
+      workloads:
+        local:
+          experiments:
+            test:
+              variables:
+                n_nodes: '1'
+  software:
+    packages: {}
+    environments: {}
+"""
+    ramble.config.set("config:analyze_formats", ["text", "yaml"], scope="user")
+    ws, ws_name = make_workspace_from_config(test_config)
+    workspace("setup", "--dry-run", global_args=["-w", ws_name])
+    exp_out = os.path.join(ws.experiment_dir, "hostname", "local", "test", "test.out")
+    with open(exp_out, "w+", encoding="utf-8") as f:
+        f.write("test-user.c.googlers.com\n")
+
+    workspace("analyze", global_args=["-w", ws_name])
+    assert os.path.exists(os.path.join(ws.results_dir, "results.latest.json"))
+    assert not os.path.exists(os.path.join(ws.results_dir, "results.latest.txt"))
+    assert not os.path.exists(os.path.join(ws.results_dir, "results.latest.yaml"))
