@@ -107,7 +107,6 @@ class NvidiaDcgm(ExecutableApplication):
 
     figure_of_merit(
         "diag: {diag_test}",
-        executable="diag",
         fom_regex=r"^\|\s*(?P<diag_test>[\w\s\/]+?)\s*\|\s*(?P<result>Pass|Fail)\b.*",
         group_name="result",
         units="",
