@@ -133,6 +133,6 @@ def system_family(*names: str, **kwargs):
     """Add a new family to this system
 
     Args:
-        name (str): Name of family to apply to this system
+        *names (str): Name(s) of family to apply to this system
     """
     return ramble.language.shared_language.class_family(*names, **kwargs)
