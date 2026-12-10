@@ -43,7 +43,7 @@ from ramble.keywords import keywords
 from ramble.mirror import MirrorStats
 from ramble.namespace import namespace
 from ramble.util import json_util
-from ramble.util.conversions import list_str_to_list, strip_quotes
+from ramble.util.conversions import dict_str_to_dict, list_str_to_list, strip_quotes
 from ramble.util.logger import logger
 from ramble.util.naming import NS_SEPARATOR
 from ramble.util.path import substitute_path_variables
@@ -2528,6 +2528,7 @@ cd "{experiment_run_dir}"
         Args:
             definitions: Variable definitions to add, each of the form 'name=value'.
                          A value of the form '[a, b, c]' is stored as a list.
+                         A value of the form '{k1:v1, k2:v2}' is stored as a dict.
             scope: Scope to add variables within. Defaults to the workspace scope.
             overwrite: Whether to overwrite variables that already exist in the scope.
             dry_run: Whether to print the config instead of editing it, or to edit it directly.
@@ -2561,9 +2562,18 @@ cd "{experiment_run_dir}"
                     f"Cannot add variable '{name}'. This name is reserved by ramble."
                 )
 
-            value = list_str_to_list(definition[m.end() :])
+            # Parse value as a dict, list, or plain string in order
+            raw_val = definition[m.end() :]
+            try:
+                value = dict_str_to_dict(raw_val)
+            except ValueError as err:
+                raise RambleWorkspaceError(
+                    f"Invalid dict variable definition {definition!r}: {err}"
+                ) from err
             if isinstance(value, str):
-                value = strip_quotes(value)
+                value = list_str_to_list(value)
+                if isinstance(value, str):
+                    value = strip_quotes(value)
             new_vars[name] = value
 
         base_section = self._get_scope_section(scope)

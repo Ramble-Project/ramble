@@ -288,6 +288,49 @@ def test_manage_variables_validation_errors(workspace_name):
             workspace(*cmd_args, global_args=global_args)
 
 
+def test_manage_variables_dict_values(workspace_name):
+    ws = ramble.workspace.create(workspace_name)
+    ws.write()
+    global_args = ["-w", workspace_name]
+
+    workspace(
+        "manage",
+        "variables",
+        "--add",
+        "-s",
+        "workspace",
+        "-v",
+        "flat={foo:bar,baz:blah}",
+        "-v",
+        "empty={}",
+        "-v",
+        "ref={execute_experiment}",
+        "-v",
+        "pair={host}:{port}",
+        global_args=global_args,
+    )
+
+    ws._re_read()
+    vars_by_name = {name: val for scope, name, val in ws.index_variables() if scope == "workspace"}
+    assert vars_by_name["flat"] == {"foo": "bar", "baz": "blah"}
+    assert vars_by_name["empty"] == {}
+    assert vars_by_name["ref"] == "{execute_experiment}"
+    assert vars_by_name["pair"] == "{host}:{port}"
+
+    for bad_def in ("broken={foo:bar,oops}", "nested={a:{b:c}}"):
+        with pytest.raises((ramble.error.RambleCommandError, ramble.error.RambleError)):
+            workspace(
+                "manage",
+                "variables",
+                "--add",
+                "-s",
+                "workspace",
+                "-v",
+                bad_def,
+                global_args=global_args,
+            )
+
+
 _TEST_MODIFIERS = ["lscpu", "ethtool"]
 
 

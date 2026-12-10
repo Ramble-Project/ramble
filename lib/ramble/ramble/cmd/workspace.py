@@ -2300,8 +2300,10 @@ def workspace_manage_variables_setup_parser(subparser):
         action="append",
         metavar="VAR",
         default=None,
-        help="variable to manage. Given as 'name=value' when adding, or a variable name/glob "
-        "pattern when removing (defaults to '*' when removing). Can be given multiple times.",
+        help="variable to manage. When adding, given as 'name=value' for strings, "
+        "'name=[val1,val2,val3]' for lists, or 'name={key1:val1,key2:val2}' for dicts. "
+        "When removing, given as a variable name or glob pattern (defaults to '*'). "
+        "Can be given multiple times.",
     )
 
     subparser.add_argument(
