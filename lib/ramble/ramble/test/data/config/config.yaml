@@ -1,5 +1,4 @@
 config:
-    test_stage: ~/.ramble/test
     bootstrap_utilities: false
     overwrite_inventories: false
     spack:

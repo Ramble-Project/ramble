@@ -12,219 +12,208 @@
    :lines: 15-
 """
 
-import copy
 from typing import Any, Dict
-
-import spack.schema.config
 
 #: Properties for inclusion in other schemas
 properties: Dict[str, Any] = {
-    "config": copy.deepcopy(spack.schema.config.properties["config"]),
-}
-
-config_props = properties["config"]["properties"]
-
-config_props["shell"] = {
-    "type": "string",
-    "enum": ["sh", "bash", "csh", "tcsh", "fish"],
-    "default": "bash",
-}
-
-config_props["spack"] = {
-    "type": "object",
-    "default": {"install": {"flags": "--fresh"}, "concretize": {"flags": "--fresh"}},
-    "properties": {
-        "flags": {
-            "type": "object",
-            "default": {},
-        },
-        "global": {
-            "type": "object",
-            "default": {"flags": ""},
-            "properties": {"flags": {"type": "string", "default": ""}},
-            "additionalProperties": False,
-        },
-        "install": {
-            "type": "object",
-            "default": {
-                "flags": "--fresh",
-                "prefix": "",
+    "config": {
+        "type": "object",
+        "default": {},
+        "properties": {
+            "misc_cache": {"type": "string"},
+            "connect_timeout": {"type": "integer", "minimum": 0, "default": 10},
+            "verify_ssl": {"type": "boolean", "default": True},
+            "debug": {"type": "boolean", "default": False},
+            "checksum": {"type": "boolean", "default": True},
+            "locks": {"type": "boolean", "default": True},
+            "upload_threads": {"type": "integer", "minimum": 1},
+            "url_fetch_method": {
+                "type": "string",
+                "enum": ["urllib", "curl"],
+                "default": "urllib",
             },
-            "properties": {
-                "flags": {
-                    "type": "string",
-                    "default": "--fresh",
+            "shell": {
+                "type": "string",
+                "enum": ["sh", "bash", "csh", "tcsh", "fish"],
+                "default": "bash",
+            },
+            "spack": {
+                "type": "object",
+                "default": {
+                    "install": {"flags": "--fresh"},
+                    "concretize": {"flags": "--fresh"},
                 },
-                "prefix": {"type": "string", "default": ""},
-            },
-            "additionalProperties": False,
-        },
-        "concretize": {
-            "type": "object",
-            "default": {
-                "flags": "--fresh",
-                "prefix": "",
-            },
-            "properties": {
-                "flags": {
-                    "type": "string",
-                    "default": "--fresh",
-                },
-                "prefix": {"type": "string", "default": ""},
-            },
-            "additionalProperties": False,
-        },
-        "compiler_find": {
-            "type": "object",
-            "default": {
-                "flags": "",
-                "prefix": "",
-            },
-            "properties": {
-                "flags": {
-                    "type": "string",
-                    "default": "",
-                },
-                "prefix": {"type": "string", "default": ""},
-            },
-        },
-        "buildcache": {
-            "type": "object",
-            "default": {
-                "flags": "",
-                "prefix": "",
-            },
-            "properties": {
-                "flags": {
-                    "type": "string",
-                    "default": "",
-                },
-                "prefix": {"type": "string", "default": ""},
-            },
-            "additionalProperties": False,
-        },
-        "env_create": {
-            "type": "object",
-            "default": {
-                "flags": "",
-            },
-            "properties": {
-                "flags": {
-                    "type": "string",
-                    "default": "",
-                },
-            },
-            "additionalProperties": False,
-        },
-        "env_view": {
-            "type": "object",
-            "default": {
-                "link_type": "symlink",
-            },
-            "properties": {
-                "link_type": {
-                    "type": "string",
-                    "default": "symlink",
-                },
-            },
-            "additionalProperties": False,
-        },
-    },
-    "additionalProperties": False,
-}
-
-config_props["pip"] = {
-    "type": "object",
-    "default": {"install": {"flags": []}},
-    "properties": {
-        "install": {
-            "type": "object",
-            "properties": {
-                "flags": {
-                    "type": "array",
-                    "default": [],
-                    "items": {
-                        "type": "string",
+                "properties": {
+                    "flags": {
+                        "type": "object",
+                        "default": {},
+                    },
+                    "global": {
+                        "type": "object",
+                        "default": {"flags": ""},
+                        "properties": {"flags": {"type": "string", "default": ""}},
+                        "additionalProperties": False,
+                    },
+                    "install": {
+                        "type": "object",
+                        "default": {
+                            "flags": "--fresh",
+                            "prefix": "",
+                        },
+                        "properties": {
+                            "flags": {
+                                "type": "string",
+                                "default": "--fresh",
+                            },
+                            "prefix": {"type": "string", "default": ""},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "concretize": {
+                        "type": "object",
+                        "default": {
+                            "flags": "--fresh",
+                            "prefix": "",
+                        },
+                        "properties": {
+                            "flags": {
+                                "type": "string",
+                                "default": "--fresh",
+                            },
+                            "prefix": {"type": "string", "default": ""},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "compiler_find": {
+                        "type": "object",
+                        "default": {
+                            "flags": "",
+                            "prefix": "",
+                        },
+                        "properties": {
+                            "flags": {
+                                "type": "string",
+                                "default": "",
+                            },
+                            "prefix": {"type": "string", "default": ""},
+                        },
+                    },
+                    "buildcache": {
+                        "type": "object",
+                        "default": {
+                            "flags": "",
+                            "prefix": "",
+                        },
+                        "properties": {
+                            "flags": {
+                                "type": "string",
+                                "default": "",
+                            },
+                            "prefix": {"type": "string", "default": ""},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "env_create": {
+                        "type": "object",
+                        "default": {
+                            "flags": "",
+                        },
+                        "properties": {
+                            "flags": {
+                                "type": "string",
+                                "default": "",
+                            },
+                        },
+                        "additionalProperties": False,
+                    },
+                    "env_view": {
+                        "type": "object",
+                        "default": {
+                            "link_type": "symlink",
+                        },
+                        "properties": {
+                            "link_type": {
+                                "type": "string",
+                                "default": "symlink",
+                            },
+                        },
+                        "additionalProperties": False,
                     },
                 },
+                "additionalProperties": False,
             },
-            "additionalProperties": False,
+            "pip": {
+                "type": "object",
+                "default": {"install": {"flags": []}},
+                "properties": {
+                    "install": {
+                        "type": "object",
+                        "properties": {
+                            "flags": {
+                                "type": "array",
+                                "default": [],
+                                "items": {
+                                    "type": "string",
+                                },
+                            },
+                        },
+                        "additionalProperties": False,
+                    },
+                },
+                "additionalProperties": False,
+            },
+            "input_cache": {"type": "string", "default": "$ramble/var/ramble/cache"},
+            "workspace_dirs": {
+                "type": ["string", "array"],
+                "items": {"type": "string"},
+                "default": "$ramble/var/ramble/workspaces",
+            },
+            "report_dirs": {
+                "type": "string",
+                "default": "~/.ramble/reports",
+            },
+            "upload": {
+                "type": "object",
+                "properties": {
+                    "uri": {"type": "string", "default": ""},
+                    "push_failed": {"type": "boolean", "default": True},
+                    "type": {
+                        "type": "string",
+                        "enum": ["BigQuery", "PrintOnly", "SQLite"],
+                        "default": "BigQuery",
+                    },
+                },
+                "additionalProperties": False,
+            },
+            "user": {"type": "string", "default": ""},
+            "disable_passthrough": {"type": "boolean", "default": False},
+            "disable_progress_bar": {"type": "boolean", "default": False},
+            "disable_logger": {"type": "boolean", "default": False},
+            "aggregate_warnings": {"type": "boolean", "default": False},
+            "suppress_warnings": {"type": "boolean", "default": False},
+            "n_repeats": {"type": ["string", "integer"], "default": "0"},
+            "repeat_success_strict": {"type": "boolean", "default": True},
+            "enable_workspace_prompt": {"type": "boolean", "default": False},
+            "enable_strict_versions": {"type": "boolean", "default": True},
+            "overwrite_inventories": {"type": "boolean", "default": False},
+            "generate_file_editing_scripts": {"type": "boolean", "default": True},
+            "bootstrap_utilities": {"type": "boolean", "default": True},
+            "include_phase_dependencies": {"type": "boolean", "default": False},
+            "include_workspace_comments": {"type": "boolean", "default": True},
+            "resolve_variables_in_subprocesses": {"type": "boolean", "default": False},
+            "archive_url": {"type": "string", "default": ""},
+            "aliases": {
+                "type": "object",
+                "default": {},
+                "additionalProperties": {"type": "string"},
+            },
+            "stage_method": {
+                "type": "string",
+                "enum": ["cp", "rsync", "symbolic_link", "hard_link"],
+                "default": "cp",
+            },
         },
     },
-    "additionalProperties": False,
-}
-
-config_props["input_cache"] = {"type": "string", "default": "$ramble/var/ramble/cache"}
-
-config_props["workspace_dirs"] = {
-    "type": ["string", "array"],
-    "items": {"type": "string"},
-    "default": "$ramble/var/ramble/workspaces",
-}
-
-config_props["report_dirs"] = {
-    "type": "string",
-    "default": "~/.ramble/reports",
-}
-
-config_props["upload"] = {
-    "type": "object",
-    "properties": {
-        "uri": {"type": "string", "default": ""},
-        "push_failed": {"type": "boolean", "default": True},
-        "type": {
-            "type": "string",
-            "enum": ["BigQuery", "PrintOnly", "SQLite"],
-            "default": "BigQuery",
-        },
-    },
-    "additionalProperties": False,
-}
-
-config_props["user"] = {"type": "string", "default": ""}
-
-config_props["disable_passthrough"] = {"type": "boolean", "default": False}
-
-config_props["disable_progress_bar"] = {"type": "boolean", "default": False}
-
-config_props["disable_logger"] = {"type": "boolean", "default": False}
-
-config_props["aggregate_warnings"] = {"type": "boolean", "default": False}
-
-config_props["suppress_warnings"] = {"type": "boolean", "default": False}
-
-config_props["n_repeats"] = {"type": ["string", "integer"], "default": "0"}
-
-config_props["repeat_success_strict"] = {"type": "boolean", "default": True}
-
-config_props["enable_workspace_prompt"] = {"type": "boolean", "default": False}
-
-config_props["enable_strict_versions"] = {"type": "boolean", "default": True}
-
-config_props["overwrite_inventories"] = {"type": "boolean", "default": False}
-
-config_props["generate_file_editing_scripts"] = {"type": "boolean", "default": True}
-
-config_props["bootstrap_utilities"] = {"type": "boolean", "default": True}
-
-config_props["include_phase_dependencies"] = {"type": "boolean", "default": False}
-
-config_props["include_workspace_comments"] = {"type": "boolean", "default": True}
-
-config_props["resolve_variables_in_subprocesses"] = {"type": "boolean", "default": False}
-
-config_props["archive_url"] = {"type": "string", "default": ""}
-
-config_props["aliases"] = {
-    "type": "object",
-    "default": {},
-    "additionalProperties": {"type": "string"},
-}
-
-config_props["stage_method"] = {
-    "type": "string",
-    "enum": ["cp", "rsync", "symbolic_link", "hard_link"],
-    "default": "cp",
 }
 
 

@@ -237,6 +237,7 @@ select = [
 "spack.util.lock" = { msg = "Core Ramble code should not rely on spack.util.lock." }
 "spack.util.editor" = { msg = "Core Ramble code should not rely on spack.util.editor." }
 "spack.util.path" = { msg = "Core Ramble code should not rely on spack.util.path." }
+"spack.schema.config" = { msg = "Core Ramble code should not rely on spack.schema.config." }
 
 [tool.ruff.lint.per-file-ignores]
 "lib/ramble/ramble/*kit.py" = ["F403"]

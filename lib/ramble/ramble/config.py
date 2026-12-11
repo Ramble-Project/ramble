@@ -176,11 +176,6 @@ config_defaults = {
         "repeat_success_strict": True,
         "verify_ssl": True,
         "checksum": True,
-        "dirty": False,
-        "build_jobs": min(16, cpus.cpus_available()),
-        "build_stage": "$tempdir/ramble-stage",
-        "concretizer": "clingo",
-        "license_dir": spack.paths.default_license_dir,
         "shell": "bash",
         "spack": {"install": {"flags": "--fresh"}, "concretize": {"flags": "--fresh"}},
         "pip": {"install": {"flags": []}},
@@ -315,7 +310,7 @@ class SingleFileScope(ConfigScope):
                    outer:
                      inner:
                        config:
-                         install_tree: $ramble/opt/ramble
+                         input_cache: $ramble/var/ramble/cache
         """
         super().__init__(name, path)
         self._raw_data = None
@@ -691,15 +686,15 @@ class Configuration:
         YAML config file that looks like this::
 
            config:
-             install_tree: $ramble/opt/ramble
-             module_roots:
-               lmod:   $ramble/share/ramble/lmod
+             shell: bash
+             upload:
+               type: BigQuery
 
         ``get_config('config')`` will return::
 
-           { 'install_tree': '$ramble/opt/ramble',
-             'module_roots: {
-                 'lmod': '$ramble/share/ramble/lmod'
+           { 'shell': 'bash',
+             'upload': {
+                 'type': 'BigQuery'
              }
            }
 
@@ -757,9 +752,9 @@ class Configuration:
 
             ramble.config.get('config')
 
-        and the ``dirty`` section in the ``config`` scope would be::
+        and the ``debug`` option in the ``config`` scope would be::
 
-            ramble.config.get('config:dirty')
+            ramble.config.get('config:debug')
 
         We use ``:`` as the separator, like YAML objects.
         """
@@ -1211,7 +1206,13 @@ def get_valid_type(path):
     except (ConfigFormatError, AttributeError) as e:
         jsonschema_error = e.validation_error
         if jsonschema_error.validator == "type":
-            return types[jsonschema_error.validator_value]()
+            validator_value = jsonschema_error.validator_value
+            if isinstance(validator_value, list):
+                for schema_type, constructor in types.items():
+                    if schema_type in validator_value:
+                        return constructor()
+            else:
+                return types[validator_value]()
         elif jsonschema_error.validator in ("anyOf", "oneOf"):
             for subschema in jsonschema_error.validator_value:
                 schema_type = subschema.get("type")

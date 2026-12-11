@@ -14,7 +14,6 @@
 #   ~/.ramble/config.yaml
 # -------------------------------------------------------------------------
 config:
-  test_stage: ~/.ramble/test
   locks: true
   verify_ssl: true
   connect_timeout: 10

@@ -185,6 +185,7 @@ internals:
 @pytest.mark.parametrize(
     "invalid_config",
     [
+        {"unknown_section": {}},
         {"config": {"shell": "invalid_shell"}},
         {"config": {"stage_method": "invalid_method"}},
         {"config": {"repeat_success_strict": "not_a_bool"}},
@@ -192,6 +193,14 @@ internals:
         {"config": {"pip": {"unknown_subkey": True}}},
         {"config": {"upload": {"push_failed": "not_a_bool"}}},
         {"config": {"upload": {"unknown_subkey": True}}},
+        {"config": {"connect_timeout": -1}},
+        {"config": {"upload_threads": 0}},
+        {"config": {"url_fetch_method": "invalid_method"}},
+        {"config": {"debug": "not_a_bool"}},
+        {"config": {"verify_ssl": "not_a_bool"}},
+        {"config": {"checksum": "not_a_bool"}},
+        {"config": {"locks": "not_a_bool"}},
+        {"config": {"misc_cache": 123}},
     ],
 )
 def test_config_schema_rejects_invalid_ramble_options(invalid_config):
@@ -206,13 +215,61 @@ def test_config_schema_valid_options_and_types():
     """Verify valid Ramble config options pass schema validation and type inference."""
     import ramble.schema.config
 
-    import spack.schema.config
+    config_schema = ramble.schema.config.properties["config"]
+    config_props = config_schema["properties"]
 
-    assert "shell" in ramble.schema.config.properties["config"]["properties"]
-    assert "shell" not in spack.schema.config.properties["config"]["properties"]
+    for expected_key in (
+        "shell",
+        "misc_cache",
+        "connect_timeout",
+        "verify_ssl",
+        "debug",
+        "checksum",
+        "locks",
+        "upload_threads",
+        "url_fetch_method",
+    ):
+        assert expected_key in config_props
+
+    assert "deprecatedProperties" not in config_schema
+    for dropped_spack_key in (
+        "shared_linking",
+        "install_tree",
+        "install_hash_length",
+        "install_path_scheme",
+        "build_stage",
+        "test_stage",
+        "extensions",
+        "template_dirs",
+        "license_dir",
+        "source_cache",
+        "suppress_gpg_warnings",
+        "install_missing_compilers",
+        "deprecated",
+        "dirty",
+        "build_language",
+        "build_jobs",
+        "ccache",
+        "concretizer",
+        "db_lock_timeout",
+        "package_lock_timeout",
+        "allow_sgid",
+        "binary_index_root",
+        "additional_external_search_paths",
+        "module_roots",
+    ):
+        assert dropped_spack_key not in config_props
 
     valid_config = {
         "config": {
+            "misc_cache": "~/.ramble/cache",
+            "connect_timeout": 10,
+            "verify_ssl": True,
+            "debug": False,
+            "checksum": True,
+            "locks": True,
+            "upload_threads": 4,
+            "url_fetch_method": "urllib",
             "shell": "bash",
             "n_repeats": 2,
             "resolve_variables_in_subprocesses": True,
@@ -226,8 +283,11 @@ def test_config_schema_valid_options_and_types():
     ramble.config.validate(valid_config, ramble.schema.config.schema)
 
     assert isinstance(ramble.config.get_valid_type("config:pip:install:flags"), list)
+    assert isinstance(ramble.config.get_valid_type("config:workspace_dirs"), list)
     assert isinstance(ramble.config.get_valid_type("config:spack:install:flags"), str)
     assert isinstance(ramble.config.get_valid_type("config:repeat_success_strict"), bool)
+    assert isinstance(ramble.config.get_valid_type("config:debug"), bool)
+    assert isinstance(ramble.config.get_valid_type("config:connect_timeout"), int)
 
 
 def test_config_get_cache_and_invalidation(mutable_config):
@@ -249,15 +309,15 @@ def test_config_get_cache_and_invalidation(mutable_config):
 def test_config_get_traversing_non_dict_returns_default(mutable_empty_config):
     """Traversing past lists or scalars in Configuration.get returns default."""
     ramble.config.set("repos", ["repo1"], scope="user")
-    ramble.config.add("config:template_dirs:test1")
-    ramble.config.add("config:dirty:true")
+    ramble.config.add("config:workspace_dirs:test1")
+    ramble.config.add("config:debug:true")
     ramble.config.add("config:shell:bash")
     ramble.config.add("config:connect_timeout:10")
 
     # Direct lookups still return the configured lists and scalars
     assert ramble.config.get("repos") == ["repo1"]
-    assert ramble.config.get("config:template_dirs") == ["test1"]
-    assert bool(ramble.config.get("config:dirty")) is True
+    assert ramble.config.get("config:workspace_dirs") == ["test1"]
+    assert bool(ramble.config.get("config:debug")) is True
     assert ramble.config.get("config:shell") == "bash"
     assert ramble.config.get("config:connect_timeout") == 10
 
@@ -265,10 +325,10 @@ def test_config_get_traversing_non_dict_returns_default(mutable_empty_config):
     non_dict_subpaths = [
         "repos:0",
         "repos:repo1",
-        "config:template_dirs:0",
-        "config:template_dirs:test1",
-        "config:template_dirs:missing",
-        "config:dirty:sub",
+        "config:workspace_dirs:0",
+        "config:workspace_dirs:test1",
+        "config:workspace_dirs:missing",
+        "config:debug:sub",
         "config:shell:as",
         "config:connect_timeout:sub",
     ]
@@ -280,19 +340,19 @@ def test_config_get_traversing_non_dict_returns_default(mutable_empty_config):
 def test_config_set_traversing_non_dict_raises_config_error(mutable_empty_config):
     """Setting nested keys under a list or scalar raises ConfigError."""
     ramble.config.set("repos", ["repo1"], scope="user")
-    ramble.config.add("config:template_dirs:test1")
-    ramble.config.add("config:dirty:true")
+    ramble.config.add("config:workspace_dirs:test1")
+    ramble.config.add("config:debug:true")
 
     for path in (
         "repos:foo",
         "repos:foo:bar",
-        "config:template_dirs:test1",
-        "config:template_dirs:test1:bar",
-        "config:dirty:foo",
-        "config:dirty:foo:bar",
+        "config:workspace_dirs:test1",
+        "config:workspace_dirs:test1:bar",
+        "config:debug:foo",
+        "config:debug:foo:bar",
     ):
         with pytest.raises(ramble.config.ConfigError, match="cannot index into"):
             ramble.config.set(path, "val", scope="user")
 
     with pytest.raises(ramble.config.ConfigError, match="cannot index into"):
-        ramble.config.add("config:template_dirs:test1:bar", scope="user")
+        ramble.config.add("config:workspace_dirs:test1:bar", scope="user")
