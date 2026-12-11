@@ -22,9 +22,8 @@ from llnl.util.filesystem import mkdirp, working_dir
 
 import ramble.paths
 from ramble import repository
+from ramble.util.executable import ProcessError, which
 from ramble.util.logger import logger
-
-from spack.util.executable import ProcessError, which
 
 description = "runs source code style checks on Ramble."
 section = "developer"

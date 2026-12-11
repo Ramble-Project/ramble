@@ -16,8 +16,7 @@ from ramble.pkg_man.builtin.spack_lightweight import (
     SpackRunner,
 )
 from ramble.util.command_runner import RunnerError
-
-from spack.util.executable import ProcessError
+from ramble.util.executable import ProcessError
 
 
 def test_env_create(tmpdir, request):

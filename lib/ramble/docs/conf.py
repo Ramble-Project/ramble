@@ -245,7 +245,6 @@ nitpick_ignore = [
     ("py:class", "spack.parse.Parser"),
     ("py:class", "spack.package.Package"),
     ("py:class", "spack.util.environment.EnvironmentModifications"),
-    ("py:class", "spack.util.executable.Executable"),
     ("py:class", "spack.util.pattern.Composite"),
     ("py:class", "ramble.util.ramble_yaml.OrderedLineLoader"),
     ("py:class", "ramble.keywords.type"),
