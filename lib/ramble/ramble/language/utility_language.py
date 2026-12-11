@@ -18,6 +18,13 @@ utility_directive = functools.partial(UtilityMeta.directive, language_type="util
 
 @utility_directive("env_sources")
 def env_source(script_path: str, when=None, **kwargs):
+    """Source a shell script in the environment when this utility is used.
+
+    Args:
+        script_path (str): Path to the shell script to source
+        when (str | list[str] | None): Condition(s) to apply to directive
+    """
+
     def _execute_env_source(obj):
         when_list = ramble.language.language_helpers.build_when_list(
             when, obj, script_path, "env_source"
@@ -37,6 +44,14 @@ def env_source(script_path: str, when=None, **kwargs):
 
 @utility_directive("env_sets")
 def env_set(var: str, value: str, when=None, **kwargs):
+    """Set an environment variable when this utility is used.
+
+    Args:
+        var (str): Name of the environment variable to set
+        value (str): Value to assign to the environment variable
+        when (str | list[str] | None): Condition(s) to apply to directive
+    """
+
     def _execute_env_set(obj):
         when_list = ramble.language.language_helpers.build_when_list(when, obj, var, "env_set")
         when_key = frozenset(when_list)
@@ -55,6 +70,14 @@ def env_set(var: str, value: str, when=None, **kwargs):
 
 @utility_directive("env_prepends")
 def env_prepend(var: str, value: str, when=None, **kwargs):
+    """Prepend a value to a colon-separated environment variable when this utility is used.
+
+    Args:
+        var (str): Name of the environment variable to prepend to
+        value (str): Value to prepend to the environment variable
+        when (str | list[str] | None): Condition(s) to apply to directive
+    """
+
     def _execute_env_prepend(obj):
         when_list = ramble.language.language_helpers.build_when_list(when, obj, var, "env_prepend")
         when_key = frozenset(when_list)
@@ -73,6 +96,14 @@ def env_prepend(var: str, value: str, when=None, **kwargs):
 
 @utility_directive("env_appends")
 def env_append(var: str, value: str, when=None, **kwargs):
+    """Append a value to a colon-separated environment variable when this utility is used.
+
+    Args:
+        var (str): Name of the environment variable to append to
+        value (str): Value to append to the environment variable
+        when (str | list[str] | None): Condition(s) to apply to directive
+    """
+
     def _execute_env_append(obj):
         when_list = ramble.language.language_helpers.build_when_list(when, obj, var, "env_append")
         when_key = frozenset(when_list)
@@ -91,6 +122,15 @@ def env_append(var: str, value: str, when=None, **kwargs):
 
 @utility_directive("fetch_mappings")
 def fetch_mapping(utility_var: str, fetch_var: str, fallback_for=None, when=None, **kwargs):
+    """Map a utility variable to a fetch configuration parameter when bootstrapping.
+
+    Args:
+        utility_var (str): Name of the utility variable providing the fetch value
+        fetch_var (str): Target fetch strategy parameter name (e.g., ``"git"``, ``"commit"``)
+        fallback_for (list[str] | None): Fetch keys that supersede this mapping if already set
+        when (str | list[str] | None): Condition(s) to apply to directive
+    """
+
     def _execute_fetch_mapping(obj):
         when_list = ramble.language.language_helpers.build_when_list(
             when, obj, utility_var, "fetch_mapping"
@@ -112,6 +152,13 @@ def fetch_mapping(utility_var: str, fetch_var: str, fallback_for=None, when=None
 
 @utility_directive("bootstrappable")
 def bootstrappable(is_bootstrappable: bool, when=None, **kwargs):
+    """Specify whether Ramble can bootstrap (download and install) this utility.
+
+    Args:
+        is_bootstrappable (bool): True if this utility can be bootstrapped, False otherwise
+        when (str | list[str] | None): Condition(s) to apply to directive
+    """
+
     def _execute_bootstrappable(obj):
         when_list = ramble.language.language_helpers.build_when_list(
             when, obj, str(is_bootstrappable), "bootstrappable"
@@ -131,6 +178,13 @@ def bootstrappable(is_bootstrappable: bool, when=None, **kwargs):
 
 @utility_directive("missing_error_messages")
 def missing_error_message(message: str, when=None, **kwargs):
+    """Define an error message displayed if this utility cannot be found.
+
+    Args:
+        message (str): Error message to display when the utility is missing
+        when (str | list[str] | None): Condition(s) to apply to directive
+    """
+
     def _execute_missing_error_message(obj):
         when_list = ramble.language.language_helpers.build_when_list(
             when, obj, message, "missing_error_message"
@@ -156,6 +210,16 @@ def provides_executable(
     when=None,
     **kwargs,
 ):
+    """Declare an executable provided by this utility and how to detect its version.
+
+    Args:
+        executable (str): Name of the executable provided by this utility
+        version_cmd (str | None): Command to run to query the installed executable's version
+        version_regex (str | None): Regular expression to extract the version from
+            ``version_cmd`` output
+        when (str | list[str] | None): Condition(s) to apply to directive
+    """
+
     def _execute_provides_executable(obj):
         when_list = ramble.language.language_helpers.build_when_list(
             when, obj, executable, "provides_executable"

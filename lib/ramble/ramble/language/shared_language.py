@@ -9,7 +9,7 @@
 import collections
 import contextlib
 import functools
-from typing import Any, Callable, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional, Union
 
 import ramble.language.language_base
 import ramble.language.language_helpers
@@ -18,6 +18,7 @@ import ramble.variants
 from ramble.definitions.versions import ObjectVersion
 from ramble.util.foms import NULL_CONTEXT, FomType
 from ramble.util.logger import logger
+from ramble.util.output_capture import OUTPUT_CAPTURE
 from ramble.util.spec_utils import SoftwareSpec
 
 """This module contains directives directives that are shared between multiple object types
@@ -87,6 +88,14 @@ def edit_file(
     function=None,
     fail_on_error=True,
     when=None,
+    *,
+    use_mpi: bool = False,
+    mpi: bool = False,
+    variables: Optional[Dict[str, Any]] = None,
+    redirect: Optional[str] = "{log_file}",
+    output_capture: Any = OUTPUT_CAPTURE.DEFAULT,
+    run_in_background: bool = False,
+    allow_extension: bool = False,
     **kwargs,
 ):
     """Adds an edit_file executable to this object
@@ -110,7 +119,21 @@ def edit_file(
                              serialized.
         fail_on_error (bool): If true, the experiment fails if the edit fails.
                               Defaults to True.
-        when (list | None): List of when conditions to apply to directive
+        when (str | list[str] | None): Condition(s) to apply to directive
+        use_mpi (bool): Determines if this executable should be wrapped with an
+                        ``mpirun``-like command. Defaults to False.
+        mpi (bool): Alias for ``use_mpi``. Defaults to False.
+        variables (dict | None): Dictionary of variable definitions to use for
+                                 this executable only.
+        redirect (str | None): Optional path for outputs to be written to.
+                               Defaults to ``"{log_file}"``.
+        output_capture (ramble.util.output_capture.OUTPUT_CAPTURE | str | None): Optional output
+            stream (stdout, stderr, both) to capture. Defaults to
+            ``OUTPUT_CAPTURE.DEFAULT``.
+        run_in_background (bool): If True, run the command in the background.
+                                  Defaults to False.
+        allow_extension (bool): If True, allow subsequent directives to extend
+                                this executable. Defaults to False.
     """
 
     def _execute_edit_file(obj):
@@ -212,7 +235,19 @@ def edit_file(
         if when_set not in obj.executables:
             obj.executables[when_set] = {}
 
-        obj.executables[when_set][name] = CommandExecutable(name=name, template=template, **kwargs)
+        obj.executables[when_set][name] = CommandExecutable(
+            name=name,
+            template=template,
+            use_mpi=use_mpi,
+            mpi=mpi,
+            variables=variables,
+            redirect=redirect,
+            output_capture=output_capture,
+            run_in_background=run_in_background,
+            allow_extension=allow_extension,
+            when=when_list,
+            **kwargs,
+        )
 
     return _execute_edit_file
 
@@ -224,6 +259,14 @@ def patch_file(
     patch_file,
     fail_on_error=True,
     when=None,
+    *,
+    use_mpi: bool = False,
+    mpi: bool = False,
+    variables: Optional[Dict[str, Any]] = None,
+    redirect: Optional[str] = "{log_file}",
+    output_capture: Any = OUTPUT_CAPTURE.DEFAULT,
+    run_in_background: bool = False,
+    allow_extension: bool = False,
     **kwargs,
 ):
     """Adds a patch_file executable to this object
@@ -236,7 +279,21 @@ def patch_file(
         patch_file (str): Path to the patch file
         fail_on_error (bool): If true, the experiment fails if the patch fails.
                               Defaults to True.
-        when (list | None): List of when conditions to apply to directive
+        when (str | list[str] | None): Condition(s) to apply to directive
+        use_mpi (bool): Determines if this executable should be wrapped with an
+                        ``mpirun``-like command. Defaults to False.
+        mpi (bool): Alias for ``use_mpi``. Defaults to False.
+        variables (dict | None): Dictionary of variable definitions to use for
+                                 this executable only.
+        redirect (str | None): Optional path for outputs to be written to.
+                               Defaults to ``"{log_file}"``.
+        output_capture (ramble.util.output_capture.OUTPUT_CAPTURE | str | None): Optional output
+            stream (stdout, stderr, both) to capture. Defaults to
+            ``OUTPUT_CAPTURE.DEFAULT``.
+        run_in_background (bool): If True, run the command in the background.
+                                  Defaults to False.
+        allow_extension (bool): If True, allow subsequent directives to extend
+                                this executable. Defaults to False.
     """
 
     def _execute_patch_file(obj):
@@ -263,7 +320,19 @@ def patch_file(
         if when_set not in obj.executables:
             obj.executables[when_set] = {}
 
-        obj.executables[when_set][name] = CommandExecutable(name=name, template=template, **kwargs)
+        obj.executables[when_set][name] = CommandExecutable(
+            name=name,
+            template=template,
+            use_mpi=use_mpi,
+            mpi=mpi,
+            variables=variables,
+            redirect=redirect,
+            output_capture=output_capture,
+            run_in_background=run_in_background,
+            allow_extension=allow_extension,
+            when=when_list,
+            **kwargs,
+        )
 
     return _execute_patch_file
 
@@ -346,15 +415,15 @@ def figure_of_merit(
 
     Args:
       name (str): High level name of the figure of merit
-      log_file (str): File the figure of merit can be extracted from
       fom_regex (str): A regular expression using named groups to extract the FOM
       group_name (str): The name of the group that the FOM should be pulled from
+      log_file (str): File the figure of merit can be extracted from
       units (str): The units associated with the FOM
       contexts (list(str) | None): List of contexts (defined by
                                    figure_of_merit_context) this figure of merit
                                    should exist in.
       fom_type (ramble.util.foms.FomType): The type of figure of merit
-      when (list | None): List of when conditions to apply to directive
+      when (str | list[str] | None): Condition(s) to apply to directive
       fom_map_key: If supplied, this is treated as an in-memory (as opposed to file-based)
                    figure of merit, and its value is extracted using this key
       formula (str | Callable | None): If supplied, defines a derived figure of merit
@@ -945,11 +1014,11 @@ def formatted_executable(
 
     Args:
         name: Name of the new formatted executable
+        commands: List of commands to expand when generating the formatted executable
         prefix: Prefix for each line of the formatted executable
         indentation: Number of spaces to indent before the prefix of each line
         join_separator: String to use when separating the commands during formatting
-        commands: List of commands to expand when generating the formatted executable
-        when (list | None): List of when conditions to apply to directive
+        when (str | list[str] | None): Condition(s) to apply to directive
     """
 
     def _define_formatted_executable(obj):
@@ -1014,7 +1083,7 @@ def register_validator(
     return _define_validator
 
 
-@shared_directive("required_utilities")
+@shared_directive("required_utilities", allow_extra_kwargs=True)
 def requires_utility(
     name: str,
     when=None,
@@ -1025,8 +1094,8 @@ def requires_utility(
 
     Args:
         name: Name of the external dependency required (e.g. spack)
+        when: Condition(s) to apply to directive
         allow_external: Whether or not the dependency can be satisfied by a system installation
-        when: List of when conditions to apply to directive
         **kwargs: Optional configuration overrides for the dependency (e.g. version). Also
             supports ``min_version`` and ``max_version`` to constrain the required version.
     """
@@ -1089,8 +1158,7 @@ def conflict(
     return _execute_conflicts
 
 
-@shared_directive(dicts=("object_variables", "object_environment_variables", "validators"))
-def variable(
+def _define_variable_directive(
     name: str,
     default,
     description: str,
@@ -1099,28 +1167,12 @@ def variable(
     expandable: bool = True,
     track_used: bool = False,
     when=None,
-    error_context="variable",
+    error_context: str = "variable",
     environment_variable_name: Optional[str] = None,
     scoped: bool = False,
     **kwargs,
 ):
-    """Define a variable for this modifier
-
-    Args:
-        name (str): Name of variable to define
-        default: Default value of variable definition
-        description (str): Description of variable's purpose
-        values (list): Optional list of suggested values for this variable
-        strict (bool): If True (the default) and values is not None, the variable's value
-                       will be validated against the values list.
-        expandable (bool): True if the variable should be expanded, False if not.
-        track_used (bool): True if the variable should be tracked as used,
-                           False if not. Can help with allowing lists without vectorizing
-                           experiments.
-        when (list | None): List of when conditions to apply to directive
-        environment_variable_name (str | None): If not None, an environment variable of this name
-                                                will be defined with the value of this variable.
-    """
+    """Internal helper to construct the variable directive executor."""
 
     def _define_variable(obj):
         import ramble.definitions.variables
@@ -1172,6 +1224,57 @@ def variable(
     return _define_variable
 
 
+@shared_directive(dicts=("object_variables", "object_environment_variables", "validators"))
+def variable(
+    name: str,
+    default,
+    description: str,
+    values: Optional[list] = None,
+    strict: bool = True,
+    expandable: bool = True,
+    track_used: bool = False,
+    when=None,
+    *,
+    environment_variable_name: Optional[str] = None,
+    scoped: bool = False,
+    **kwargs,
+):
+    """Define a variable for this object
+
+    Args:
+        name (str): Name of variable to define
+        default: Default value of variable definition
+        description (str): Description of variable's purpose
+        values (list): Optional list of suggested values for this variable
+        strict (bool): If True (the default) and values is not None, the variable's value
+                       will be validated against the values list.
+        expandable (bool): True if the variable should be expanded, False if not.
+        track_used (bool): True if the variable should be tracked as used,
+                           False if not. Can help with allowing lists without vectorizing
+                           experiments.
+        when (str | list[str] | None): Condition(s) to apply to directive
+        environment_variable_name (str | None): If not None, an environment variable of this name
+                                                will be defined with the value of this variable.
+        scoped (bool): If True, prefix the variable name with ``{origin_type}::{obj.name}::``.
+                       Defaults to False.
+    """
+    error_context = kwargs.pop("error_context", "variable")
+    return _define_variable_directive(
+        name=name,
+        default=default,
+        description=description,
+        values=values,
+        strict=strict,
+        expandable=expandable,
+        track_used=track_used,
+        when=when,
+        error_context=error_context,
+        environment_variable_name=environment_variable_name,
+        scoped=scoped,
+        **kwargs,
+    )
+
+
 @shared_directive(
     dicts=(
         "object_environment_variables",
@@ -1201,6 +1304,8 @@ def environment_variable(
         description (str): Description of the env-var
         method (str): The method to use when defining the env-var.
                       Can be "set", "append", or "prepend"
+        append_separator (str): Separator to use when ``method`` is "append".
+                                Defaults to ",".
         workload (str): Name of app workload this env-var should be added to
         workloads (list(str)): List of app workload names this env-var should be
                                added to
@@ -1295,7 +1400,7 @@ def environment_variable(
     return _execute_environment_variable
 
 
-@shared_directive("class_variants")
+@shared_directive("class_variants", allow_extra_kwargs=True)
 def variant(
     name: str,
     default: Optional[Any] = None,
@@ -1303,17 +1408,16 @@ def variant(
     values: Optional[Union[collections.abc.Sequence, Callable[[Any], bool]]] = None,
     **kwargs,
 ):
+    """Define a new variant in this object
+
+    Args:
+        name (str): Name of variant to define
+        default: Default value of the new variant
+        description (str): Description of the variant
+        values: Allowed values for the variant (sequence or validation callable)
+    """
 
     def _define_variant(obj):
-        """Define a new variant in the input object
-
-        Args:
-            obj: Input ramble object to define variant inside.
-            name (str): Name of variant to define
-            default: Default value of the new variant
-            description (str): Description of the variant
-            values: Values for variant.
-        """
         ramble.variants.validate_variant(name, values=values, default=default)
 
         args_dict = {
@@ -1428,7 +1532,7 @@ def required_variable(
     when=None,
     **kwargs,
 ):
-    """Mark a variable as being required by this modifier
+    """Mark a variable as being required by this object
 
     Args:
         var (str): Variable name to mark as required
@@ -1493,11 +1597,12 @@ def auxiliary_software_file(name, src_path, dest_path, when=None, **kwargs):
       name (str): Name of the auxiliary file
       src_path (str): Source path of the auxiliary file
       dest_path (str): Destination path of the auxiliary file
+      when (str | list[str] | None): Condition(s) to apply to directive
     """
 
     def _execute_auxiliary_software_file(obj):
         when_list = ramble.language.language_helpers.build_when_list(
-            when, obj, name, "auxiliary_software_files"
+            when, obj, name, "auxiliary_software_file"
         )
 
         when_key = frozenset(when_list)
@@ -1523,13 +1628,17 @@ def command_variable(
     when=None,
     **kwargs,
 ):
-    """Defines an variable, backed by a command
+    """Defines a variable, backed by a command
 
     Args:
       name (str): Name of the variable
       command (str): Command to execute to get the variable value
       dry_run_value (str): Value to use when part of a dry-run
       description (str): Description of variable
+      expandable (bool): True if the variable should be expanded, False if not.
+      track_used (bool): True if the variable should be tracked as used,
+                         False if not.
+      when (str | list[str] | None): Condition(s) to apply to directive
     """
 
     def _execute_command_variable(obj):
@@ -1567,6 +1676,14 @@ def when(condition):
 
 @contextlib.contextmanager
 def default_args(**kwargs):
+    """Apply default keyword arguments to directives within this context.
+
+    Only keyword arguments accepted by a directive's signature (or its
+    registered deprecated argument aliases) are forwarded to that directive,
+    unless the directive explicitly accepts arbitrary extra keyword arguments.
+    Explicit positional and keyword arguments passed directly to a directive
+    override values from ``default_args``.
+    """
     ramble.language.language_base.DirectiveMeta.push_default_args(kwargs)
     try:
         yield
@@ -1574,7 +1691,7 @@ def default_args(**kwargs):
         ramble.language.language_base.DirectiveMeta.pop_default_args()
 
 
-@shared_directive("object_modifiers")
+@shared_directive("object_modifiers", allow_extra_kwargs=True)
 def modifier(
     name: str,
     mode: Optional[str] = None,
