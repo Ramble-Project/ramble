@@ -8,9 +8,10 @@
 
 import decimal
 import enum
+import functools
 import math
 import statistics
-from typing import List, Tuple, Union
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 from ramble.util.module_utils import import_module
 
@@ -38,50 +39,101 @@ class ConfidenceLevel(enum.Enum):
     CL_50 = 0.50
 
 
+class _StatsCache:
+    """Lazy per-sequence cache shared when computing multiple statistics."""
+
+    __slots__ = ("_values", "_mean", "_stdev", "_max_dec", "_margins")
+
+    def __init__(self, values: List[float]):
+        self._values = values
+        self._mean: Optional[float] = None
+        self._stdev: Optional[float] = None
+        self._max_dec: Optional[int] = None
+        self._margins: Dict[ConfidenceLevel, float] = {}
+
+    def mean(self) -> float:
+        if self._mean is None:
+            self._mean = statistics.mean(self._values)
+        return self._mean
+
+    def stdev(self) -> float:
+        if self._stdev is None:
+            self._stdev = statistics.stdev(self._values, xbar=self.mean())
+        return self._stdev
+
+    def max_decimal_places(self) -> int:
+        if self._max_dec is None:
+            self._max_dec = _max_decimal_places(self._values)
+        return self._max_dec
+
+    def margin_of_error(self, cl: ConfidenceLevel) -> float:
+        if cl not in self._margins:
+            self._margins[cl] = _calculate_margin_of_error(self._values, cl, stdev=self.stdev())
+        return self._margins[cl]
+
+
 class StatsBase:
     min_count: int = 1
     name: str = ""
 
     def compute(self, values: List[float]) -> Union[float, str]:
+        return self._compute(values, _StatsCache(values))
+
+    def _compute(self, values: List[float], cache: _StatsCache) -> Union[float, str]:
+        if type(self).compute is not StatsBase.compute:
+            return self.compute(values)
         raise NotImplementedError
 
     def get_unit(self, unit: str) -> str:
         return unit
 
-    def report(self, values: List[float], unit: str) -> Tuple[Union[float, str], str, str]:
+    def _report(
+        self, values: List[float], unit: str, cache: _StatsCache
+    ) -> Tuple[Union[float, str], str, str]:
         label = f"summary::{self.name}"
         if len(values) < self.min_count:
             return (NA, "", label)
-        return (self.compute(values), self.get_unit(unit), label)
+        return (self._compute(values, cache), self.get_unit(unit), label)
+
+    def report(self, values: List[float], unit: str) -> Tuple[Union[float, str], str, str]:
+        return self._report(values, unit, _StatsCache(values))
+
+    @classmethod
+    def report_many(
+        cls, stats: Sequence["StatsBase"], values: List[float], unit: str
+    ) -> List[Tuple[Union[float, str], str, str]]:
+        """Compute report tuples for stats while sharing intermediate values."""
+        cache = _StatsCache(values)
+        return [statistic._report(values, unit, cache) for statistic in stats]
 
 
 class StatsMin(StatsBase):
     name = "min"
 
-    def compute(self, values: List[float]) -> float:
+    def _compute(self, values: List[float], cache: _StatsCache) -> float:
         return min(values)
 
 
 class StatsMax(StatsBase):
     name = "max"
 
-    def compute(self, values: List[float]) -> float:
+    def _compute(self, values: List[float], cache: _StatsCache) -> float:
         return max(values)
 
 
 class StatsMean(StatsBase):
     name = "mean"
 
-    def compute(self, values: List[float]) -> float:
-        return round(statistics.mean(values), _max_decimal_places(values))
+    def _compute(self, values: List[float], cache: _StatsCache) -> float:
+        return round(cache.mean(), cache.max_decimal_places())
 
 
 class StatsHarmonicMean(StatsBase):
     name = "harmonic_mean"
 
-    def compute(self, values: List[float]) -> Union[float, str]:
+    def _compute(self, values: List[float], cache: _StatsCache) -> Union[float, str]:
         try:
-            return round(statistics.harmonic_mean(values), _max_decimal_places(values))
+            return round(statistics.harmonic_mean(values), cache.max_decimal_places())
         except statistics.StatisticsError:
             return NA
 
@@ -89,8 +141,8 @@ class StatsHarmonicMean(StatsBase):
 class StatsMedian(StatsBase):
     name = "median"
 
-    def compute(self, values: List[float]) -> float:
-        return round(statistics.median(values), _max_decimal_places(values))
+    def _compute(self, values: List[float], cache: _StatsCache) -> float:
+        return round(statistics.median(values), cache.max_decimal_places())
 
 
 class StatsVar(StatsBase):
@@ -100,30 +152,32 @@ class StatsVar(StatsBase):
     def get_unit(self, unit: str) -> str:
         return f"{unit}^2"
 
-    def compute(self, values: List[float]) -> float:
-        return round(statistics.variance(values), 2 * _max_decimal_places(values))
+    def _compute(self, values: List[float], cache: _StatsCache) -> float:
+        return round(
+            statistics.variance(values, xbar=cache.mean()), 2 * cache.max_decimal_places()
+        )
 
 
 class StatsStdev(StatsBase):
     name = "stdev"
     min_count = 2
 
-    def compute(self, values: List[float]) -> float:
-        return round(statistics.stdev(values), _max_decimal_places(values))
+    def _compute(self, values: List[float], cache: _StatsCache) -> float:
+        return round(cache.stdev(), cache.max_decimal_places())
 
 
 class StatsCoefficientOfVariation(StatsBase):
     name = "cv"
     min_count = 2
 
-    def compute(self, values: List[float]) -> Union[float, str]:
-        mean = statistics.mean(values)
+    def _compute(self, values: List[float], cache: _StatsCache) -> Union[float, str]:
+        mean = cache.mean()
         # Only guard against zero mean.
         # While CV isn\'t particularly meaningful when negative values are present,
         # calculate anyway and leave the interpretation to individual experiments.
         if not mean:
             return NA
-        return round(statistics.stdev(values) / mean, 4)
+        return round(cache.stdev() / mean, 4)
 
     def get_unit(self, unit: str) -> str:
         # `unit` unused
@@ -131,22 +185,29 @@ class StatsCoefficientOfVariation(StatsBase):
         return ""
 
 
-def _calculate_margin_of_error(values: List[float], cl: ConfidenceLevel) -> float:
-    """Calculates the margin of error for a given confidence interval."""
+@functools.lru_cache(maxsize=128)
+def _critical_value(cl_value: float, degrees_freedom: Optional[int]) -> float:
+    """Return the cached t-score (when degrees_freedom is set) or z-score critical value."""
     scipy_stats = import_module("scipy.stats")
+    alpha = 1 - (1 - cl_value) / 2
+    if degrees_freedom is not None:
+        return float(scipy_stats.t.ppf(alpha, degrees_freedom))
+    return float(scipy_stats.norm.ppf(alpha))
+
+
+def _calculate_margin_of_error(
+    values: List[float], cl: ConfidenceLevel, stdev: Optional[float] = None
+) -> float:
+    """Calculates the margin of error for a given confidence interval."""
     n = len(values)
-    stdev = statistics.stdev(values)
+    if stdev is None:
+        stdev = statistics.stdev(values)
 
     # For small sample sizes (n < 30), a t-distribution is more accurate.
     # For larger samples, the z-score is a good approximation.
-    if n < 30:
-        degrees_freedom = n - 1
-        t_score = float(scipy_stats.t.ppf(1 - (1 - cl.value) / 2, degrees_freedom))
-        return t_score * (stdev / math.sqrt(n))
-    else:
-        # Using z-score for confidence.
-        z_score = float(scipy_stats.norm.ppf(1 - (1 - cl.value) / 2))
-        return z_score * (stdev / math.sqrt(n))
+    degrees_freedom = n - 1 if n < 30 else None
+    score = _critical_value(cl.value, degrees_freedom)
+    return score * (stdev / math.sqrt(n))
 
 
 class StatsConfidenceIntervalBase(StatsBase):
@@ -154,11 +215,11 @@ class StatsConfidenceIntervalBase(StatsBase):
     confidence_level: ConfidenceLevel
     is_upper: bool
 
-    def compute(self, values: List[float]) -> float:
-        mean = statistics.mean(values)
-        margin_of_error = _calculate_margin_of_error(values, self.confidence_level)
+    def _compute(self, values: List[float], cache: _StatsCache) -> float:
+        mean = cache.mean()
+        margin_of_error = cache.margin_of_error(self.confidence_level)
         res = mean + margin_of_error if self.is_upper else mean - margin_of_error
-        return round(res, _max_decimal_places(values))
+        return round(res, cache.max_decimal_places())
 
 
 class StatsConfidenceIntervalLower99(StatsConfidenceIntervalBase):
@@ -227,3 +288,8 @@ all_stats = [
     StatsConfidenceIntervalLower95(),
     StatsConfidenceIntervalLower99(),
 ]
+
+
+def report_all(values: List[float], unit: str) -> List[Tuple[Union[float, str], str, str]]:
+    """Compute report tuples for all_stats while sharing intermediate values."""
+    return StatsBase.report_many(all_stats, values, unit)

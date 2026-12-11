@@ -6,7 +6,10 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
+import contextlib
 import math
+import statistics
+from unittest import mock
 
 import pytest
 
@@ -137,6 +140,88 @@ from ramble.util import stats
 )
 def test_stats_for_repeat_foms(statistic, input_values, input_units, output):
     assert statistic.report(input_values, input_units) == output
+    results = {res[2]: res for res in stats.report_all(input_values, input_units)}
+    assert results[f"summary::{statistic.name}"] == output
+    if len(input_values) >= statistic.min_count:
+        assert statistic.compute(input_values) == output[0]
+
+
+def test_report_all_empty_values():
+    results = stats.report_all([], "s")
+    assert results == [(stats.NA, "", f"summary::{stat.name}") for stat in stats.all_stats]
+
+
+def test_report_many_and_custom_subclass():
+    class CustomSum(stats.StatsBase):
+        name = "sum"
+
+        def compute(self, values):
+            return sum(values)
+
+    with pytest.raises(NotImplementedError):
+        stats.StatsBase().compute([1.0, 2.0])
+
+    results = stats.StatsBase.report_many([stats.StatsMean(), CustomSum()], [1.0, 2.0, 3.0], "s")
+    assert results == [
+        (2.0, "s", "summary::mean"),
+        (6.0, "s", "summary::sum"),
+    ]
+
+
+def test_report_all_caches_intermediates():
+    values = [1.2, 2.4, 3.6, 4.8, 6.0]
+    expected_mean = statistics.mean(values)
+    with contextlib.ExitStack() as stack:
+        mock_mean = stack.enter_context(
+            mock.patch.object(statistics, "mean", wraps=statistics.mean)
+        )
+        mock_variance = stack.enter_context(
+            mock.patch.object(statistics, "variance", wraps=statistics.variance)
+        )
+        mock_stdev = stack.enter_context(
+            mock.patch.object(statistics, "stdev", wraps=statistics.stdev)
+        )
+        mock_max_dec = stack.enter_context(
+            mock.patch.object(stats, "_max_decimal_places", wraps=stats._max_decimal_places)
+        )
+        mock_moe = stack.enter_context(
+            mock.patch.object(
+                stats, "_calculate_margin_of_error", wraps=stats._calculate_margin_of_error
+            )
+        )
+        stats.report_all(values, "s")
+
+    assert mock_mean.call_count == 1
+    assert mock.call(values, xbar=expected_mean) in mock_variance.call_args_list
+    mock_stdev.assert_called_once_with(values, xbar=expected_mean)
+    assert mock_max_dec.call_count == 1
+    assert mock_moe.call_count == len(stats.ConfidenceLevel)
+
+
+def test_critical_value_lru_cache():
+    stats._critical_value.cache_clear()
+
+    # Small sample (t-distribution, n < 30)
+    stats.report_all([1.0, 2.0, 3.0, 4.0, 5.0], "s")
+    info_after_first = stats._critical_value.cache_info()
+    assert info_after_first.misses == len(stats.ConfidenceLevel)
+    assert info_after_first.hits == 0
+
+    # Same sample size reuses cached t-scores
+    stats.report_all([10.0, 20.0, 30.0, 40.0, 50.0], "s")
+    info_after_second = stats._critical_value.cache_info()
+    assert info_after_second.misses == len(stats.ConfidenceLevel)
+    assert info_after_second.hits == len(stats.ConfidenceLevel)
+
+    # Large sample (z-score, n >= 30) populates once and reuses for other n >= 30
+    stats.report_all(list(range(1, 31)), "s")
+    info_after_large_1 = stats._critical_value.cache_info()
+    assert info_after_large_1.misses == 2 * len(stats.ConfidenceLevel)
+
+    stats.report_all(list(range(1, 41)), "s")
+    info_after_large_2 = stats._critical_value.cache_info()
+    assert info_after_large_2.misses == 2 * len(stats.ConfidenceLevel)
+    assert info_after_large_2.hits == 2 * len(stats.ConfidenceLevel)
 
 
 def test_calculate_margin_of_error():
