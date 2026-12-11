@@ -14,7 +14,7 @@ import os
 import re
 import shutil
 from collections import defaultdict
-from typing import List, Optional, Set
+from typing import Any, List, Optional, Set
 
 import ruamel.yaml as yaml
 
@@ -2557,7 +2557,7 @@ cd "{experiment_run_dir}"
             # Parse value as a dict, list, or plain string in order
             raw_val = definition[m.end() :]
             try:
-                value = dict_str_to_dict(raw_val)
+                value: Any = dict_str_to_dict(raw_val)
             except ValueError as err:
                 raise RambleWorkspaceError(
                     f"Invalid dict variable definition {definition!r}: {err}"
