@@ -25,6 +25,44 @@ def test_list_str_to_list(input, expect):
 @pytest.mark.parametrize(
     "input,expect",
     [
+        ("not-a-dict", "not-a-dict"),
+        ("{execute_experiment}", "{execute_experiment}"),
+        ("{a}:{b}", "{a}:{b}"),
+        ("{a:1}:{b:2}", "{a:1}:{b:2}"),
+        ("{app::var}", "{app::var}"),
+        ('"{n_nodes:04d}"', '"{n_nodes:04d}"'),
+        ("{foo:bar", "{foo:bar"),
+        ("{}", {}),
+        ("{foo:bar,baz:blah}", {"foo": "bar", "baz": "blah"}),
+        ("{foo: bar, baz: blah}", {"foo": "bar", "baz": "blah"}),
+        ("{foo:}", {"foo": ""}),
+        ("{'foo':'bar',\"baz\":\"blah\"}", {"foo": "bar", "baz": "blah"}),
+        ("{url:https://a:80,mode:fast}", {"url": "https://a:80", "mode": "fast"}),
+    ],
+)
+def test_dict_str_to_dict(input, expect):
+    assert conversions.dict_str_to_dict(input) == expect
+
+
+@pytest.mark.parametrize(
+    "bad_input",
+    [
+        "{foo:bar,missing_colon}",
+        "{:bar}",
+        "{foo:bar,}",
+        "{a:{b:c}}",
+        "{foo:{bar}",
+        "{foo:bar}}",
+    ],
+)
+def test_dict_str_to_dict_errors(bad_input):
+    with pytest.raises(ValueError):
+        conversions.dict_str_to_dict(bad_input)
+
+
+@pytest.mark.parametrize(
+    "input,expect",
+    [
         (None, None),
         ("none", None),
         ("None", None),
