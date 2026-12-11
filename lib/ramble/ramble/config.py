@@ -1211,7 +1211,7 @@ def get_valid_type(path):
                 for schema_type, constructor in types.items():
                     if schema_type in validator_value:
                         return constructor()
-            else:
+            elif validator_value in types:
                 return types[validator_value]()
         elif jsonschema_error.validator in ("anyOf", "oneOf"):
             for subschema in jsonschema_error.validator_value:
