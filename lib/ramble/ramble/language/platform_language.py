@@ -32,6 +32,6 @@ def platform_family(*names: str, **kwargs):
     """Add a new family to this platform
 
     Args:
-        name (str): Name of family to apply to this platform
+        *names (str): Name(s) of family to apply to this platform
     """
     return ramble.language.shared_language.class_family(*names, **kwargs)

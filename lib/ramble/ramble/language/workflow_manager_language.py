@@ -29,6 +29,10 @@ def workflow_manager_variable(
     expandable: bool = True,
     track_used: bool = False,
     when=None,
+    *,
+    strict: bool = True,
+    environment_variable_name: Optional[str] = None,
+    scoped: bool = False,
     **kwargs,
 ):
     """Define a variable for this wm
@@ -41,20 +45,28 @@ def workflow_manager_variable(
         expandable (bool): True if the variable should be expanded, False if not.
         track_used (bool): True if the variable should be tracked as used,
                            False if not. Can help with allowing lists without vectorizing
-        when (list | None): List of when conditions to apply to directive
-
+        when (str | list[str] | None): Condition(s) to apply to directive
+        strict (bool): If True (the default) and values is not None, the variable's value
+                       will be validated against the values list.
+        environment_variable_name (str | None): If not None, an environment variable of this name
+                                                will be defined with the value of this variable.
+        scoped (bool): If True, prefix the variable name with ``{origin_type}::{obj.name}::``.
+                       Defaults to False.
     """
 
     def _define_wm_variable(wm):
-        ramble.language.shared_language.variable(
+        ramble.language.shared_language._define_variable_directive(
             name,
             default,
             description=description,
             values=values,
+            strict=strict,
             expandable=expandable,
             track_used=track_used,
             when=when,
             error_context="workflow_manager_variable",
+            environment_variable_name=environment_variable_name,
+            scoped=scoped,
             **kwargs,
         )(wm)
 
@@ -66,6 +78,6 @@ def workflow_manager_family(*names: str, **kwargs):
     """Add a new family to this workflow manager
 
     Args:
-        name (str): Name of family to apply to this workflow manager
+        *names (str): Name(s) of family to apply to this workflow manager
     """
     return ramble.language.shared_language.class_family(*names, **kwargs)
