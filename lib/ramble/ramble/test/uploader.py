@@ -6,6 +6,8 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
+import json
+import os
 from typing import Dict
 from unittest.mock import MagicMock, patch
 
@@ -1102,3 +1104,114 @@ def test_data_cmd_rejects_unknown_args(monkeypatch):
     out = data_cmd("upgrade-db", "--dryrun", fail_on_error=False)
     assert data_cmd.returncode != 0
     assert "unrecognized arguments: --dryrun" in out
+
+
+def test_software_info_serialization_and_dump_results_idempotency(workspace_name):
+    """Verify SoftwareInfo subclasses work in format_data/to_json and dump_results is
+    non-destructive across repeated calls.
+    """
+    from ramble.experiment_result import ExperimentStatus
+    from ramble.pkg_man.builtin import pip, user_managed
+    from ramble.software_info import SoftwareInfo
+
+    spack_pkg = spack_lightweight.SpackSoftwareInfo()
+    spack_pkg.parse_from_string("zlib,1.2.11,gcc,11.2.0,x86_64,+shared")
+
+    pip_pkg = pip.PipSoftwareInfo()
+    pip_pkg.parse_from_string("numpy[dev]==1.26.4")
+
+    um_pkg = user_managed.UserManagedSoftwareInfo()
+    um_pkg.parse_from_spec("openmpi@4.1.5")
+
+    # to_dict() must return a copy so mutating it does not mutate SoftwareInfo
+    as_dict = spack_pkg.to_dict()
+    as_dict["version"] = "mutated"
+    assert spack_pkg.version == "1.2.11"
+
+    base_exp = {
+        "name": "app.wl.exp",
+        "application_name": "app",
+        "workload_name": "wl",
+        "n_nodes": 1,
+        "processes_per_node": 1,
+        "n_ranks": 1,
+        "n_threads": 1,
+        "N_REPEATS": 0,
+        "RAMBLE_STATUS": ExperimentStatus.SUCCESS,
+        "RAMBLE_VARIABLES": {"workspace_name": workspace_name},
+        "VARIANTS": [],
+        "SUCCESS_CRITERIA": {},
+        "CONTEXTS": [],
+        "SOFTWARE": {
+            "spack": [spack_pkg],
+            "pip": [pip_pkg],
+            "user-managed": [um_pkg],
+        },
+    }
+
+    ws = ramble.workspace.create(workspace_name)
+    ws.write()
+    ws.results = {"workspace_hash": "abc123", "experiments": [base_exp]}
+
+    # Repeated dump_results() calls must succeed and leave SoftwareInfo instances intact
+    ws.dump_results(output_formats=["text", "json", "yaml"])
+    ws.dump_results(output_formats=["text", "json", "yaml"])
+    assert ws.results["experiments"][0]["SOFTWARE"]["spack"][0] is spack_pkg
+    assert ws.results["experiments"][0]["SOFTWARE"]["pip"][0] is pip_pkg
+    assert ws.results["experiments"][0]["SOFTWARE"]["user-managed"][0] is um_pkg
+
+    with open(os.path.join(ws.results_dir, "results.latest.json"), encoding="utf-8") as f:
+        dumped = json.load(f)
+    assert dumped["experiments"][0]["SOFTWARE"]["spack"][0]["name"] == "zlib"
+    assert dumped["experiments"][0]["SOFTWARE"]["pip"][0]["name"] == "numpy"
+    assert dumped["experiments"][0]["SOFTWARE"]["user-managed"][0]["name"] == "openmpi"
+
+    # format_data() and Experiment.to_json() must accept raw SoftwareInfo, full dicts,
+    # and partial/legacy software dicts missing optional fields
+    mixed_exp = base_exp.copy()
+    mixed_exp["SOFTWARE"] = {
+        **base_exp["SOFTWARE"],
+        "pre_serialized": [SoftwareInfo(name="curl", version="8.0.0").to_dict()],
+        "legacy_partial": [{"name": "legacy_mod"}],
+    }
+    formatted = ramble.uploader.format_data(
+        {"workspace_hash": "abc123", "experiments": [mixed_exp]}
+    )
+    assert len(formatted) == 1
+    names_versions = [(s["name"], s["version"]) for s in formatted[0].software]
+    assert names_versions == [
+        ("zlib", "1.2.11"),
+        ("numpy", "1.26.4"),
+        ("openmpi", "4.1.5"),
+        ("curl", "8.0.0"),
+        ("legacy_mod", "unknown"),
+    ]
+    assert formatted[0].software[-1] == {
+        "name": "legacy_mod",
+        "version": "unknown",
+        "compiler": "",
+        "compiler_version": "",
+        "target": "",
+        "variants": "",
+    }
+    serialized_exp = formatted[0].to_json()
+    embedded = json.loads(serialized_exp["data"])
+    assert embedded["SOFTWARE"]["spack"][0]["name"] == "zlib"
+    assert embedded["SOFTWARE"]["pip"][0]["variants"] == "dev"
+    assert embedded["SOFTWARE"]["user-managed"][0]["version"] == "4.1.5"
+
+    # dump_results(summary_only=True) filters output without mutating ws.results
+    summary_exp = {**base_exp, "name": "app.wl.summary", "N_REPEATS": 2}
+    ws.results = {"workspace_hash": "abc123", "experiments": [summary_exp, base_exp]}
+    ws.dump_results(output_formats=["text", "json"], summary_only=True)
+    with open(os.path.join(ws.results_dir, "results.latest.json"), encoding="utf-8") as f:
+        summary_dumped = json.load(f)
+    assert [e["name"] for e in summary_dumped["experiments"]] == ["app.wl.summary"]
+    assert len(ws.results["experiments"]) == 2
+    assert ws.results["experiments"][0]["SOFTWARE"]["spack"][0] is spack_pkg
+    assert ws.results["experiments"][1]["SOFTWARE"]["spack"][0] is spack_pkg
+    assert len(ramble.uploader.format_data(ws.results)) == 2
+
+    # dump_results() on empty results must not raise KeyError on missing 'experiments'
+    ws.results = {}
+    ws.dump_results(output_formats=["json"])

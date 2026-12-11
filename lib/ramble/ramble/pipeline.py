@@ -453,6 +453,18 @@ class AnalyzePipeline(Pipeline):
         self.workspace.dump_tables(self.experiment_set, self.filters)
 
         if self.upload_results:
+            ignored_flags = []
+            if self.summary_only:
+                ignored_flags.append("--summary-only")
+            if self.fom_origin_types:
+                ignored_flags.append("--fom-origin-types")
+            if ignored_flags:
+                flags_str = " and ".join(ignored_flags)
+                verb = "applies" if len(ignored_flags) == 1 else "apply"
+                logger.all_msg(
+                    f"Note: {flags_str} only {verb} to dumped result files; "
+                    "the full workspace results are still being uploaded."
+                )
             ramble.uploader.upload_results(self.workspace.results)
 
 

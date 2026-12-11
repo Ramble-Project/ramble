@@ -25,4 +25,4 @@ class SoftwareInfo:
         return f"{self.name} @{self.version}"
 
     def to_dict(self):
-        return self.__dict__
+        return self.__dict__.copy()
