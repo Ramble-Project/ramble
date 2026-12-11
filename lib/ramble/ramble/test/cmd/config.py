@@ -35,11 +35,11 @@ def _create_config(scope=None, data=None, section="repos"):
 
 @pytest.fixture()
 def config_yaml_v015(mutable_config):
-    """Create a config.yaml in the old format"""
+    """Create a config.yaml fixture"""
     old_data = {
         "config": {
-            "install_tree": "/fake/path",
-            "install_path_scheme": "{name}-{version}",
+            "shell": "bash",
+            "input_cache": "/fake/path",
         }
     }
     return functools.partial(_create_config, data=old_data, section="config")
@@ -331,22 +331,22 @@ def test_config_list():
 
 
 def test_config_add(mutable_empty_config):
-    config("add", "config:dirty:true")
+    config("add", "config:debug:true")
     output = config("get", "config")
 
     assert output == """config:
-  dirty: true
+  debug: true
 """
 
 
 def test_config_add_list(mutable_empty_config):
-    config("add", "config:template_dirs:test1")
-    config("add", "config:template_dirs:[test2]")
-    config("add", "config:template_dirs:test3")
+    config("add", "config:workspace_dirs:test1")
+    config("add", "config:workspace_dirs:[test2]")
+    config("add", "config:workspace_dirs:test3")
     output = config("get", "config")
 
     assert output == """config:
-  template_dirs:
+  workspace_dirs:
   - test3
   - test2
   - test1
@@ -354,53 +354,53 @@ def test_config_add_list(mutable_empty_config):
 
 
 def test_config_add_override(mutable_empty_config):
-    config("--scope", "site", "add", "config:template_dirs:test1")
-    config("add", "config:template_dirs:[test2]")
+    config("--scope", "site", "add", "config:workspace_dirs:test1")
+    config("add", "config:workspace_dirs:[test2]")
     output = config("get", "config")
 
     assert output == """config:
-  template_dirs:
+  workspace_dirs:
   - test2
   - test1
 """
 
 
 def test_config_add_override_short_scope(mutable_empty_config):
-    config("-s", "site", "add", "config:template_dirs:test1")
-    config("add", "config:template_dirs:[test2]")
+    config("-s", "site", "add", "config:workspace_dirs:test1")
+    config("add", "config:workspace_dirs:[test2]")
     output = config("get", "config")
 
     assert output == """config:
-  template_dirs:
+  workspace_dirs:
   - test2
   - test1
 """
 
-    config("add", "config::template_dirs:[test2]")
+    config("add", "config::workspace_dirs:[test2]")
     output = config("get", "config")
 
     assert output == """config:
-  template_dirs:
+  workspace_dirs:
   - test2
 """
 
 
 def test_config_add_override_leaf(mutable_empty_config):
-    config("--scope", "site", "add", "config:template_dirs:test1")
-    config("add", "config:template_dirs:[test2]")
+    config("--scope", "site", "add", "config:workspace_dirs:test1")
+    config("add", "config:workspace_dirs:[test2]")
     output = config("get", "config")
 
     assert output == """config:
-  template_dirs:
+  workspace_dirs:
   - test2
   - test1
 """
 
-    config("add", "config:template_dirs::[test2]")
+    config("add", "config:workspace_dirs::[test2]")
     output = config("get", "config")
 
     assert output == """config:
-  'template_dirs:':
+  'workspace_dirs:':
   - test2
 """
 
@@ -450,7 +450,7 @@ def test_config_add_ordered_dict(mutable_empty_config):
 
 def test_config_add_from_file(mutable_empty_config, tmpdir):
     contents = """config:
-  dirty: true
+  debug: true
 """
 
     file = str(tmpdir.join("my_conf.yaml"))
@@ -460,14 +460,14 @@ def test_config_add_from_file(mutable_empty_config, tmpdir):
     output = config("get", "config")
 
     assert output == """config:
-  dirty: true
+  debug: true
 """
 
 
 def test_config_add_from_file_multiple(mutable_empty_config, tmpdir):
     contents = """config:
-  dirty: true
-  template_dirs: [test1]
+  debug: true
+  workspace_dirs: [test1]
 """
 
     file = str(tmpdir.join("my_conf.yaml"))
@@ -477,15 +477,15 @@ def test_config_add_from_file_multiple(mutable_empty_config, tmpdir):
     output = config("get", "config")
 
     assert output == """config:
-  dirty: true
-  template_dirs: [test1]
+  debug: true
+  workspace_dirs: [test1]
 """
 
 
 def test_config_add_override_from_file(mutable_empty_config, tmpdir):
-    config("--scope", "site", "add", "config:template_dirs:test1")
+    config("--scope", "site", "add", "config:workspace_dirs:test1")
     contents = """config::
-  template_dirs: [test2]
+  workspace_dirs: [test2]
 """
 
     file = str(tmpdir.join("my_conf.yaml"))
@@ -495,14 +495,14 @@ def test_config_add_override_from_file(mutable_empty_config, tmpdir):
     output = config("get", "config")
 
     assert output == """config:
-  template_dirs: [test2]
+  workspace_dirs: [test2]
 """
 
 
 def test_config_add_override_leaf_from_file(mutable_empty_config, tmpdir):
-    config("--scope", "site", "add", "config:template_dirs:test1")
+    config("--scope", "site", "add", "config:workspace_dirs:test1")
     contents = """config:
-  template_dirs:: [test2]
+  workspace_dirs:: [test2]
 """
 
     file = str(tmpdir.join("my_conf.yaml"))
@@ -512,15 +512,15 @@ def test_config_add_override_leaf_from_file(mutable_empty_config, tmpdir):
     output = config("get", "config")
 
     assert output == """config:
-  'template_dirs:': [test2]
+  'workspace_dirs:': [test2]
 """
 
 
 def test_config_add_invalid_file_fails(tmpdir):
     # contents to add to file
-    # invalid because version requires a list
+    # invalid because report_dirs requires a string, not a list
     contents = """config:
-  test_stage: [~/stage]
+  report_dirs: [~/stage]
 """
 
     # create temp file and add it to config
@@ -533,8 +533,8 @@ def test_config_add_invalid_file_fails(tmpdir):
 
 
 def test_config_remove_value(mutable_empty_config):
-    config("add", "config:dirty:true")
-    config("remove", "config:dirty:true")
+    config("add", "config:debug:true")
+    config("remove", "config:debug:true")
     output = config("get", "config")
 
     assert output == """config: {}
@@ -542,8 +542,8 @@ def test_config_remove_value(mutable_empty_config):
 
 
 def test_config_remove_alias_rm(mutable_empty_config):
-    config("add", "config:dirty:true")
-    config("rm", "config:dirty:true")
+    config("add", "config:debug:true")
+    config("rm", "config:debug:true")
     output = config("get", "config")
 
     assert output == """config: {}
@@ -551,8 +551,8 @@ def test_config_remove_alias_rm(mutable_empty_config):
 
 
 def test_config_remove_dict(mutable_empty_config):
-    config("add", "config:dirty:true")
-    config("rm", "config:dirty")
+    config("add", "config:debug:true")
+    config("rm", "config:debug")
     output = config("get", "config")
 
     assert output == """config: {}
@@ -560,28 +560,28 @@ def test_config_remove_dict(mutable_empty_config):
 
 
 def test_remove_from_list(mutable_empty_config):
-    config("add", "config:template_dirs:test1")
-    config("add", "config:template_dirs:[test2]")
-    config("add", "config:template_dirs:test3")
-    config("remove", "config:template_dirs:test2")
+    config("add", "config:workspace_dirs:test1")
+    config("add", "config:workspace_dirs:[test2]")
+    config("add", "config:workspace_dirs:test3")
+    config("remove", "config:workspace_dirs:test2")
     output = config("get", "config")
 
     assert output == """config:
-  template_dirs:
+  workspace_dirs:
   - test3
   - test1
 """
 
 
 def test_remove_list(mutable_empty_config):
-    config("add", "config:template_dirs:test1")
-    config("add", "config:template_dirs:[test2]")
-    config("add", "config:template_dirs:test3")
-    config("remove", "config:template_dirs:[test2]")
+    config("add", "config:workspace_dirs:test1")
+    config("add", "config:workspace_dirs:[test2]")
+    config("add", "config:workspace_dirs:test3")
+    config("remove", "config:workspace_dirs:[test2]")
     output = config("get", "config")
 
     assert output == """config:
-  template_dirs:
+  workspace_dirs:
   - test3
   - test1
 """
@@ -590,11 +590,11 @@ def test_remove_list(mutable_empty_config):
 def test_config_add_to_workspace(mutable_empty_config, mutable_mock_workspace_path):
     workspace("create", "test")
     with ramble.workspace.read("test"):
-        config("add", "config:dirty:true")
+        config("add", "config:debug:true")
         output = config("get")
 
     expected = """  config:
-    dirty: true
+    debug: true
 """
     assert expected in output
 
@@ -623,12 +623,12 @@ ramble:  # comment
         f.write(contents)
 
     with workspace:
-        config("add", "config:dirty:true")
+        config("add", "config:debug:true")
         output = config("get")
 
     expected = contents
     expected += """  config:
-    dirty: true
+    debug: true
 
 """
     assert output == expected
@@ -685,10 +685,10 @@ def test_config_remove_from_workspace(mutable_empty_config, mutable_mock_workspa
     workspace("create", "test")
 
     with ramble.workspace.read("test"):
-        config("add", "config:dirty:true")
+        config("add", "config:debug:true")
 
     with ramble.workspace.read("test"):
-        config("rm", "config:dirty")
+        config("rm", "config:debug")
         output = config("get")
 
     expected = ramble.workspace.Workspace._default_config_yaml()
@@ -735,7 +735,7 @@ def test_config_revert(config_yaml_v015):
 
     fs.copy(cfg_file, bkp_file)
 
-    config("add", "config:dirty:true")
+    config("add", "config:debug:true")
     md5cfg = fs.md5sum(cfg_file)
 
     # Check that the backup file exists, compute its md5 sum
