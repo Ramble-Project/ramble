@@ -457,7 +457,7 @@ class PackageManagerBase(ObjectMixin, metaclass=DirectiveMeta):
                                 required_compilers.add(new_spec.compiler)
 
                 # Inject any dependent compilers
-                pm_name = self.spec_prefix
+                pm_name = self.name
                 compilers_to_define = required_compilers.copy()
                 for compiler in required_compilers:
                     rendered_compiler = self.app_inst.expander.expand_var(
