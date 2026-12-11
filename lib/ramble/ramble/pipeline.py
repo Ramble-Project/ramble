@@ -35,10 +35,9 @@ import ramble.workspace
 from ramble.namespace import namespace
 from ramble.util import json_util
 from ramble.util.colors import cprint
+from ramble.util.executable import Executable, which
 from ramble.util.file_util import create_symlink
 from ramble.util.logger import logger
-
-from spack.util.executable import Executable, which
 
 if not ramble.config.get("config:disable_progress_bar", False):
     try:
@@ -793,7 +792,7 @@ class ExecutePipeline(Pipeline):
             exec_name = exec_parts[0]
             exec_args = exec_parts[1:]
 
-            executor = which(exec_name)
+            executor: Optional[Executable] = which(exec_name)
             if executor is None:
                 # attempt searching inside the run directory
                 if not os.path.isabs(exec_name):

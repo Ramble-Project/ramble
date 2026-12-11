@@ -10,8 +10,7 @@ import os
 import re
 
 from ramble.appkit import *
-
-from spack.util.executable import Executable, ProcessError
+from ramble.util.executable import Executable, ProcessError
 
 
 class Wrf(ExecutableApplication):

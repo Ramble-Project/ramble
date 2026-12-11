@@ -14,8 +14,7 @@ import deprecation
 import ramble
 from ramble.appkit import *
 from ramble.expander import Expander
-
-from spack.util.executable import Executable, ProcessError
+from ramble.util.executable import Executable, ProcessError
 
 
 class Wrfv4(ExecutableApplication):

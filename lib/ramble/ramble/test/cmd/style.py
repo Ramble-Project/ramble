@@ -13,8 +13,7 @@ import pytest
 
 from ramble import main
 from ramble.cmd import style
-
-from spack.util.executable import which
+from ramble.util.executable import which
 
 style_cmd = main.RambleCommand("style")
 
