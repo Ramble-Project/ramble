@@ -1154,12 +1154,20 @@ class Expander:
     def _eval_function_call(self, node, expansion_vars=None):
         """Handle a subset of function call nodes in the ast"""
 
+        if not isinstance(node.func, ast.Name):
+            raise MathEvaluationError(
+                f"Unsupported function call target {type(node.func)}.\n"
+                "returning unexpanded string"
+            )
+
         kwargs = {}
         args = [self.eval_math(arg, expansion_vars=expansion_vars) for arg in node.args]
         for kw in node.keywords:
-            kwargs[self.eval_math(kw.arg, expansion_vars=expansion_vars)] = self.eval_math(
-                kw.value, expansion_vars=expansion_vars
-            )
+            if kw.arg is None:
+                raise MathEvaluationError(
+                    "Keyword argument unpacking is not supported.\n" "returning unexpanded string"
+                )
+            kwargs[kw.arg] = self.eval_math(kw.value, expansion_vars=expansion_vars)
 
         if node.func.id in supported_scalar_function_pointers:
             func = supported_scalar_function_pointers[node.func.id]
@@ -1182,7 +1190,7 @@ class Expander:
                         return s_method(*args[1:], **kwargs)
                 elif module_name in supported_modules:
                     module = supported_modules[module_name]
-                    if hasattr(module, func_name):
+                    if hasattr(module, func_name) and callable(getattr(module, func_name)):
                         func = getattr(module, func_name)
                         return func(*args, **kwargs)
 

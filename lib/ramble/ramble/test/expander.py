@@ -674,3 +674,42 @@ def test_format_spec_valid_cases(expr, expected):
     expander = ramble.expander.Expander(exp_dict(), None)
 
     assert expander.expand_var(expr, allow_passthrough=False) == expected
+
+
+@pytest.mark.parametrize(
+    "expr,expected",
+    [
+        ("pow2_range(1, 16, inclusive=False)", [1, 2, 4, 8]),
+        ("pow2_range(1, 16, inclusive=false)", [1, 2, 4, 8]),
+        ("pow2_range(start=2, stop=8)", [2, 4, 8]),
+        ("max(range(0), default=0)", 0),
+        ("int('ff', base=16)", 255),
+        ("str_split('a-b-c', sep='-', maxsplit=1)", ["a", "b-c"]),
+        ("maybe(not_a_var, default='fallback')", "fallback"),
+    ],
+)
+def test_function_call_keyword_arguments(expr, expected):
+    expander = ramble.expander.Expander(exp_dict(), None)
+
+    assert expander.expand_var(expr, typed=True) == expected
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "foo.bar()",
+        "foo.bar(1, x=2)",
+        "foo()()",
+        "arr[0]()",
+        "(lambda x: x)(1)",
+        "unknown_func(key=val)",
+        "unknown_func(**kwargs)",
+        "max(**kwargs)",
+        "math_pi()",
+    ],
+)
+def test_unsupported_function_calls_return_unexpanded(expr):
+    expander = ramble.expander.Expander(exp_dict(), None)
+
+    assert expander.expand_var(expr) == expr
+    assert expander.expand_var(f"{{{expr}}}") == f"{{{expr}}}"
