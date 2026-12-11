@@ -1166,11 +1166,13 @@ def test_software_info_serialization_and_dump_results_idempotency(workspace_name
     assert dumped["experiments"][0]["SOFTWARE"]["pip"][0]["name"] == "numpy"
     assert dumped["experiments"][0]["SOFTWARE"]["user-managed"][0]["name"] == "openmpi"
 
-    # format_data() and Experiment.to_json() must accept both raw SoftwareInfo and dict entries
+    # format_data() and Experiment.to_json() must accept raw SoftwareInfo, full dicts,
+    # and partial/legacy software dicts missing optional fields
     mixed_exp = base_exp.copy()
     mixed_exp["SOFTWARE"] = {
         **base_exp["SOFTWARE"],
         "pre_serialized": [SoftwareInfo(name="curl", version="8.0.0").to_dict()],
+        "legacy_partial": [{"name": "legacy_mod"}],
     }
     formatted = ramble.uploader.format_data(
         {"workspace_hash": "abc123", "experiments": [mixed_exp]}
@@ -1182,7 +1184,16 @@ def test_software_info_serialization_and_dump_results_idempotency(workspace_name
         ("numpy", "1.26.4"),
         ("openmpi", "4.1.5"),
         ("curl", "8.0.0"),
+        ("legacy_mod", "unknown"),
     ]
+    assert formatted[0].software[-1] == {
+        "name": "legacy_mod",
+        "version": "unknown",
+        "compiler": "",
+        "compiler_version": "",
+        "target": "",
+        "variants": "",
+    }
     serialized_exp = formatted[0].to_json()
     embedded = json.loads(serialized_exp["data"])
     assert embedded["SOFTWARE"]["spack"][0]["name"] == "zlib"

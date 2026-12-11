@@ -66,12 +66,49 @@ ramble:
 
 
 @pytest.mark.maybeslow
-def test_analyze_upload_with_filters_and_real_software_info(mock_applications, workspace_name):
+@pytest.mark.parametrize(
+    "analyze_flags,expected_exp_names,expected_fom_kind,expected_note",
+    [
+        pytest.param(
+            ["--summary-only"],
+            ["basic.test_wl.test"],
+            "summary",
+            "Note: --summary-only only applies to dumped result files; "
+            "the full workspace results are still being uploaded.",
+            id="summary_only",
+        ),
+        pytest.param(
+            ["--fom-origin-types", "application"],
+            ["basic.test_wl.test", "basic.test_wl.test.1", "basic.test_wl.test.2"],
+            "application",
+            "Note: --fom-origin-types only applies to dumped result files; "
+            "the full workspace results are still being uploaded.",
+            id="fom_origin_types",
+        ),
+        pytest.param(
+            ["--summary-only", "--fom-origin-types", "nonexistent"],
+            ["basic.test_wl.test"],
+            "none",
+            "Note: --summary-only and --fom-origin-types only apply to dumped result files; "
+            "the full workspace results are still being uploaded.",
+            id="summary_only_and_fom_origin_types",
+        ),
+    ],
+)
+def test_analyze_upload_with_filters_and_real_software_info(
+    mock_applications,
+    workspace_name,
+    analyze_flags,
+    expected_exp_names,
+    expected_fom_kind,
+    expected_note,
+):
     """Verify --upload with --summary-only and --fom-origin-types handles real
     SoftwareInfo subclasses cleanly: dumped files stay filtered while uploads
     push the full workspace results.
     """
     import ramble.config
+    import ramble.util.stats
     import ramble.workspace
     from ramble.util import json_util
 
@@ -125,6 +162,19 @@ def test_analyze_upload_with_filters_and_real_software_info(mock_applications, w
     analyze_log = os.path.join(ws.log_dir, "analyze.latest.out")
     results_json = os.path.join(ws.results_dir, "results.latest.json")
 
+    # 2 repeat summary FOMs (n_total_repeats, n_successful_repeats) + numeric stats
+    summary_fom_count = 2 + sum(
+        1
+        for stat in ramble.util.stats.all_stats
+        if stat.report([10.0, 20.0], "s")[0] != ramble.util.stats.NA
+    )
+    total_fom_count = summary_fom_count + 2
+    expected_dumped_foms = {
+        "summary": summary_fom_count,
+        "application": 2,
+        "none": 0,
+    }[expected_fom_kind]
+
     with ramble.config.override("config:n_repeats", "2"):
         workspace("setup", "--dry-run", global_args=global_args)
 
@@ -136,86 +186,27 @@ def test_analyze_upload_with_filters_and_real_software_info(mock_applications, w
                 f.write(f"{val} seconds\n")
 
         with ramble.config.override("config:upload", upload_cfg):
-            # --summary-only --upload: JSON output is filtered, full results are uploaded
-            workspace(
-                "analyze", "-f", "json", "--summary-only", "--upload", global_args=global_args
-            )
-            with open(results_json, encoding="utf-8") as f:
-                summary_json = json_util.load(f)
-            assert [e["name"] for e in summary_json["experiments"]] == ["basic.test_wl.test"]
-            summary_fom_count = sum(
-                len(ctx["foms"]) for e in summary_json["experiments"] for ctx in e["CONTEXTS"]
-            )
-            total_fom_count = summary_fom_count + 2
+            workspace("analyze", "-f", "json", *analyze_flags, "--upload", global_args=global_args)
 
-            with open(analyze_log, encoding="utf-8") as f:
-                content = f.read()
-            assert (
-                "Note: --summary-only only applies to dumped result files; "
-                "the full workspace results are still being uploaded."
-            ) in content
-            assert "3 experiment(s) would be uploaded" in content
-            assert f"{total_fom_count} fom(s) would be uploaded" in content
-            assert "2 software package(s) would be uploaded" in content
-            assert "'name': 'my_pkg'" in content
-            assert "'version': '1.3.1'" in content
+    with open(results_json, encoding="utf-8") as f:
+        dumped_json = json_util.load(f)
+    assert sorted(e["name"] for e in dumped_json["experiments"]) == sorted(expected_exp_names)
+    dumped_fom_count = sum(
+        len(ctx["foms"]) for e in dumped_json["experiments"] for ctx in e["CONTEXTS"]
+    )
+    assert dumped_fom_count == expected_dumped_foms
+    if expected_dumped_foms == 0:
+        assert all(e["CONTEXTS"] == [] for e in dumped_json["experiments"])
 
-            # --fom-origin-types --upload: JSON output is filtered, full results uploaded
-            workspace(
-                "analyze",
-                "-f",
-                "json",
-                "--fom-origin-types",
-                "application",
-                "--upload",
-                global_args=global_args,
-            )
-            with open(results_json, encoding="utf-8") as f:
-                app_json = json_util.load(f)
-            assert len(app_json["experiments"]) == 3
-            app_fom_count = sum(
-                len(ctx["foms"]) for e in app_json["experiments"] for ctx in e["CONTEXTS"]
-            )
-            assert app_fom_count == 2
-
-            with open(analyze_log, encoding="utf-8") as f:
-                content = f.read()
-            assert (
-                "Note: --fom-origin-types only applies to dumped result files; "
-                "the full workspace results are still being uploaded."
-            ) in content
-            assert "3 experiment(s) would be uploaded" in content
-            assert f"{total_fom_count} fom(s) would be uploaded" in content
-            assert "2 software package(s) would be uploaded" in content
-            assert "'name': 'my_pkg'" in content
-            assert "'version': '1.3.1'" in content
-            assert "summary::" in content
-
-            # Combining both flags filters JSON output while uploading full results
-            workspace(
-                "analyze",
-                "-f",
-                "json",
-                "--summary-only",
-                "--fom-origin-types",
-                "nonexistent",
-                "--upload",
-                global_args=global_args,
-            )
-            with open(results_json, encoding="utf-8") as f:
-                both_json = json_util.load(f)
-            assert [e["name"] for e in both_json["experiments"]] == ["basic.test_wl.test"]
-            assert both_json["experiments"][0]["CONTEXTS"] == []
-
-            with open(analyze_log, encoding="utf-8") as f:
-                content = f.read()
-            assert (
-                "Note: --summary-only and --fom-origin-types only apply to dumped result files; "
-                "the full workspace results are still being uploaded."
-            ) in content
-            assert "3 experiment(s) would be uploaded" in content
-            assert f"{total_fom_count} fom(s) would be uploaded" in content
-            assert "2 software package(s) would be uploaded" in content
+    with open(analyze_log, encoding="utf-8") as f:
+        content = f.read()
+    assert expected_note in content
+    assert "3 experiment(s) would be uploaded" in content
+    assert f"{total_fom_count} fom(s) would be uploaded" in content
+    assert "2 software package(s) would be uploaded" in content
+    assert "'name': 'my_pkg'" in content
+    assert "'version': '1.3.1'" in content
+    assert "summary::" in content
 
 
 @pytest.mark.maybeslow

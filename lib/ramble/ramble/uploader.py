@@ -545,12 +545,12 @@ def format_data(data_in):
                         )
                         e.software.append(
                             {
-                                "name": software_dict["name"],
-                                "version": software_dict["version"],
-                                "compiler": software_dict["compiler"],
-                                "compiler_version": software_dict["compiler_version"],
-                                "target": software_dict["target"],
-                                "variants": software_dict["variants"],
+                                "name": software_dict.get("name", ""),
+                                "version": software_dict.get("version", "unknown"),
+                                "compiler": software_dict.get("compiler", ""),
+                                "compiler_version": software_dict.get("compiler_version", ""),
+                                "target": software_dict.get("target", ""),
+                                "variants": software_dict.get("variants", ""),
                             }
                         )
             determine_node_type(e, exp[ResultKeys.CONTEXTS])
