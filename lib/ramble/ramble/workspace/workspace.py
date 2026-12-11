@@ -2051,7 +2051,7 @@ cd "{experiment_run_dir}"
     def simplify_variables(self):
         """Simplify variable sections in workspace configuration file"""
 
-        def _remove_scoped_variables(scope_name: str, used_variables: Set):
+        def _remove_scoped_variables(scope_name: str, used_variables: Set) -> bool:
             """Remove unused variables from a specific workspace scope.
 
             Args:
@@ -2102,25 +2102,24 @@ cd "{experiment_run_dir}"
             if app_inst.repeats.is_repeat_base or app_inst.repeats.repeat_index is None:
                 # Either there are no repeats, or this is the base
                 if prev_exp is not None:
-                    changed = changed or _remove_scoped_variables(
-                        f"{prev_app}:{prev_wl}:{prev_exp}", exp_used_vars
-                    )
+                    if _remove_scoped_variables(f"{prev_app}:{prev_wl}:{prev_exp}", exp_used_vars):
+                        changed = True
 
                 prev_exp = app_inst.variables[app_inst.keywords.experiment_template_name]
                 exp_used_vars = set()
 
             if prev_wl != app_inst.variables[app_inst.keywords.workload_template_name]:
                 if prev_wl is not None:
-                    changed = changed or _remove_scoped_variables(
-                        f"{prev_app}:{prev_wl}", wl_used_vars
-                    )
+                    if _remove_scoped_variables(f"{prev_app}:{prev_wl}", wl_used_vars):
+                        changed = True
 
                 prev_wl = app_inst.variables[app_inst.keywords.workload_template_name]
                 wl_used_vars = set()
 
             if prev_app != app_inst.variables[app_inst.keywords.application_name]:
                 if prev_app is not None:
-                    changed = changed or _remove_scoped_variables(prev_app, app_used_vars)
+                    if _remove_scoped_variables(prev_app, app_used_vars):
+                        changed = True
 
                 prev_app = app_inst.variables[app_inst.keywords.application_name]
                 app_used_vars = set()
@@ -2133,17 +2132,19 @@ cd "{experiment_run_dir}"
             exp_used_vars = exp_used_vars.union(app_inst.expander._used_variables)
 
         if prev_exp is not None:
-            changed = changed or _remove_scoped_variables(
-                f"{prev_app}:{prev_wl}:{prev_exp}", exp_used_vars
-            )
+            if _remove_scoped_variables(f"{prev_app}:{prev_wl}:{prev_exp}", exp_used_vars):
+                changed = True
 
         if prev_wl is not None:
-            changed = changed or _remove_scoped_variables(f"{prev_app}:{prev_wl}", wl_used_vars)
+            if _remove_scoped_variables(f"{prev_app}:{prev_wl}", wl_used_vars):
+                changed = True
 
         if prev_app is not None:
-            changed = changed or _remove_scoped_variables(prev_app, app_used_vars)
+            if _remove_scoped_variables(prev_app, app_used_vars):
+                changed = True
 
-        changed = changed or _remove_scoped_variables("workspace", workspace_used_variables)
+        if _remove_scoped_variables("workspace", workspace_used_variables):
+            changed = True
 
         if changed:
             self.write_config(CONFIG_SECTION)
