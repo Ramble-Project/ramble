@@ -612,8 +612,10 @@ def test_variable_when_workload_constraint(workspace_name, workload_name):
 
         if workload_name == "test_wl":
             test_str = "Test when workload variable is_defined"
+            wl_var_str = "Test when workload var is_defined"
         else:
             test_str = "Test when workload variable {test_when_var}"
+            wl_var_str = "Test when workload var {test_when_wl_var}"
 
         ws._re_read()
         workspace("setup", global_args=global_args)
@@ -630,6 +632,7 @@ def test_variable_when_workload_constraint(workspace_name, workload_name):
             data = f.read()
 
             assert test_str in data
+            assert wl_var_str in data
 
 
 @pytest.mark.parametrize(
