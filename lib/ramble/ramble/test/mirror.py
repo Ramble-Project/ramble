@@ -21,9 +21,8 @@ import ramble.filters
 import ramble.mirror
 import ramble.pipeline
 import ramble.repository
+import ramble.util.executable
 import ramble.workspace
-
-import spack.util.executable
 
 pytestmark = [
     pytest.mark.skipif(sys.platform == "win32", reason="does not run on windows"),
@@ -86,7 +85,7 @@ def test_mirror_from_yaml_error():
 
 # Create an archive for the test input, with the correct file name
 def create_archive(archive_dir, app_cls):
-    tar = spack.util.executable.which("tar", required=True)
+    tar = ramble.util.executable.which("tar", required=True)
 
     for inputs_dict in app_cls.inputs.values():
         for input_name, conf in inputs_dict.items():

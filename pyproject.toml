@@ -234,6 +234,7 @@ select = [
 "spack.util.path" = { msg = "Core Ramble code should not rely on spack.util.path." }
 "spack.util.file_cache" = { msg = "Core Ramble code should not rely on spack.util.file_cache." }
 "spack.util.hash" = { msg = "Core Ramble code should not rely on spack.util.hash." }
+"spack.util.executable" = { msg = "Core Ramble code should not rely on spack.util.executable." }
 "spack.version" = { msg = "Core Ramble code should not rely on spack.version." }
 "spack.util.spack_yaml" = { msg = "Core Ramble code should not rely on spack.util.spack_yaml." }
 "spack.schema.environment" = { msg = "Core Ramble code should not rely on spack.schema.environment." }

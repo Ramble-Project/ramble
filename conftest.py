@@ -23,6 +23,7 @@ import ramble.config
 import ramble.paths
 import ramble.repository
 import ramble.stage
+import ramble.util.executable
 import ramble.workspace
 from ramble.fetch_strategy import FetchError, FetchStrategyComposite, URLFetchStrategy
 from ramble.pkg_man.builtin.spack_lightweight import SpackRunner
@@ -30,7 +31,6 @@ from ramble.util.command_runner import RunnerError
 from ramble.util.file_util import is_dry_run_path
 
 import spack.platforms
-import spack.util.executable
 
 
 def _can_access(path, perms):
@@ -545,7 +545,7 @@ def mock_archive(request, tmpdir_factory):
     """Creates a very simple archive directory with a configure script and a
     makefile that installs to a prefix. Tars it up into an archive.
     """
-    tar = spack.util.executable.which("tar", required=True)
+    tar = ramble.util.executable.which("tar", required=True)
 
     tmpdir = tmpdir_factory.mktemp("mock-archive-dir")
     tmpdir.ensure(ramble.stage._input_subdir, dir=True)

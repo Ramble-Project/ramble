@@ -8,10 +8,8 @@
 import time
 from typing import Dict, List, Optional
 
-from ramble.util.executable import which
+from ramble.util.executable import CommandNotFoundError, Executable, ProcessError, which
 from ramble.util.logger import logger
-
-from spack.util.executable import CommandNotFoundError, Executable, ProcessError
 
 
 class CommandRunner:
@@ -79,7 +77,7 @@ class CommandRunner:
         whether dry run is enabled or disabled.
 
         Args:
-            executable (spack.util.executable.Executable): Executable to run with arguments
+            executable (ramble.util.executable.Executable): Executable to run with arguments
             args (list(str)): List of string arguments to pass into executable
             return_output (bool): Whether the output of the command should be returned or not
         """
@@ -109,7 +107,7 @@ class CommandRunner:
         """Print a banner for the start of executing a command
 
         Args:
-            executable (spack.util.executable.Executable): Executable that will be run
+            executable (ramble.util.executable.Executable): Executable that will be run
             args (list(str)): List of string arguments to pass into executable
         """
         start_str = f"********** Running {self.name} Command **********"
@@ -127,7 +125,7 @@ class CommandRunner:
         """Print a banner for the start of executing a command
 
         Args:
-            executable (spack.util.executable.Executable): Executable that will be run
+            executable (ramble.util.executable.Executable): Executable that will be run
             args (list(str)): List of string arguments to pass into executable
         """
         finished_str = f"***** Finished Running {self.name} Command ******"
@@ -149,7 +147,7 @@ class CommandRunner:
         """Perform execution of executable with args, and optionally return the output
 
         Args:
-            executable (spack.util.executable.Executable): Executable to run with arguments
+            executable (ramble.util.executable.Executable): Executable to run with arguments
             args (list(str)): List of string arguments to pass into executable
             allow_failure (bool): Whether a failure in the command should be tolerated
             return_output (bool): Whether the output of the command should be returned or not

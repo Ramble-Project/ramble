@@ -45,7 +45,6 @@ from ramble.util.logger import logger
 
 import spack.util.debug
 import spack.util.environment
-from spack.util.executable import CommandNotFoundError
 
 _USAGE_SPACES_RE = re.compile(r"[ ]{2,}")
 _USAGE_CHARS_RE = re.compile(r"\[-(.)\]")
@@ -1069,10 +1068,6 @@ def main(argv=None):
     except RambleError as e:
         logger.debug(e)
         e.die()  # gracefully die on any RambleErrors
-
-    except CommandNotFoundError as e:
-        e.message = e.message.replace("spack requires", "ramble requires")
-        raise
 
     except KeyboardInterrupt:
         if ramble.config.get("config:debug"):

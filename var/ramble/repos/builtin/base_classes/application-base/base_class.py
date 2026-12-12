@@ -87,7 +87,6 @@ from ramble.workspace import (
 
 import spack.util.compression
 import spack.util.environment
-import spack.util.executable
 
 ObjectMixin = ramble.repository.get_base_class("object-mixin")
 
@@ -3097,7 +3096,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
                             if input_conf["expand"]:
                                 try:
                                     stage.expand_archive()
-                                except spack.util.executable.ProcessError:
+                                except ramble.util.executable.ProcessError:
                                     pass
                         except ramble.fetch_strategy.FetchError as e:
                             logger.all_msg(

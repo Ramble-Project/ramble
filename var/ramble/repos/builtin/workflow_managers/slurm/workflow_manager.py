@@ -11,9 +11,8 @@ import os
 
 from ramble.experiment_result import ExperimentStatus
 from ramble.util import shell_utils
+from ramble.util.executable import Executable, ProcessError
 from ramble.wmkit import *
-
-from spack.util.executable import Executable, ProcessError
 
 # Mapping from squeue/sacct status to Ramble status
 _STATUS_MAP = {

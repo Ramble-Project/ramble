@@ -25,6 +25,7 @@ in order to build it.  They need to define the following methods:
         Archive a source directory, e.g. for creating a mirror.
 """
 
+import contextlib
 import copy
 import functools
 import itertools
@@ -47,13 +48,31 @@ from llnl.util.filesystem import (
 
 import ramble.config
 import ramble.util.web as web_util
+from ramble.util.executable import CommandNotFoundError, ProcessError, which
 from ramble.util.logger import logger
 from ramble.util.version import Version
 
+import spack.error
 import spack.util.url as url_util
 from spack.util import crypto, pattern
 from spack.util.compression import decompressor_for, extension
-from spack.util.executable import CommandNotFoundError, which
+
+
+@contextlib.contextmanager
+def _translate_spack_exec_errors():
+    """Translate Spack's executable exceptions into Ramble's equivalents."""
+    try:
+        yield
+    except spack.error.SpackError as e:
+        err_name = type(e).__name__
+        if err_name == "ProcessError":
+            raise ProcessError(e.message, e.long_message) from e
+        if err_name == "CommandNotFoundError":
+            raise CommandNotFoundError(
+                e.message.replace("spack requires", "ramble requires"), e.long_message
+            ) from e
+        raise
+
 
 _CONTENT_TYPE_RE = re.compile(r"Content-Type:[^\r\n]+", flags=re.IGNORECASE)
 
@@ -544,7 +563,8 @@ class URLFetchStrategy(FetchStrategy):
             logger.debug(f"Source already staged to {self.stage.source_path}")
             return
 
-        decompress = decompressor_for(self.archive_file, self.extension)
+        with _translate_spack_exec_errors():
+            decompress = decompressor_for(self.archive_file, self.extension)
 
         # Expand all tarballs in their own directory to contain
         # exploding tarballs.
@@ -554,7 +574,8 @@ class URLFetchStrategy(FetchStrategy):
         # archive in the current working directory
         mkdirp(tarball_container)
         with working_dir(tarball_container):
-            decompress(self.archive_file)
+            with _translate_spack_exec_errors():
+                decompress(self.archive_file)
 
         # Check for an exploding tarball, i.e. one that doesn't expand to
         # a single directory.  If the tarball *didn't* explode, move its
