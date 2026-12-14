@@ -114,7 +114,7 @@ A comparison plot compares a specific FOM across all valid experiments, and gene
 
     ramble results report --compare "Total Elapsed Time" -f ~/ramble-results.json
 
-A FOM plot gives the user a quick way to visualize all FOMS in a workspace as a bar chart, for general data discovery. It can be invoked by:
+A FOM plot gives the user a quick way to visualize all FOMs in a workspace as a bar chart, for general data discovery. It can be invoked by:
 
 .. code-block:: console
 

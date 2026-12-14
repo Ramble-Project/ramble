@@ -54,7 +54,7 @@ To begin with, the only supported platform, provided with Ramble is below:
 User Managed Platform
 ^^^^^^^^^^^^^^^^^^^^^
 
-The selection of ``user-managed`` for system will require users to specify the
+The selection of ``user-managed`` for platform will require users to specify the
 following variables:
 
  * ``max_accelerators_per_node`` - The number of accelerators on each node of this platform
@@ -66,4 +66,4 @@ following variables:
 Additionally, users have another default variant ``validate_platform`` that is set
 to True by default to validate aspects of the platform. Users can disable this by
 setting the variant to False explicitly. Disabling validation will cause most
-of the previously listed to not be required any more.
+of the previously listed variables to not be required any more.
