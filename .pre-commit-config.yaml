@@ -5,10 +5,12 @@ repos:
     name: style
     entry: share/ramble/qa/run-style-tests
     language: system
+    pass_filenames: false
   - id: short-unit-tests
     name: short-unit-tests
     entry: share/ramble/qa/run-unit-tests
     language: system
+    pass_filenames: false
     stages: [pre-push]
 
 - repo: https://github.com/asottile/pyupgrade

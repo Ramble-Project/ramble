@@ -1,4 +1,4 @@
-#!/bin/bash -e
+#!/bin/bash
 # Copyright 2022-2026 The Ramble Authors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
@@ -24,11 +24,10 @@
 #-----------------------------------------------------------
 # Run a few initial commands and set up test environment
 #-----------------------------------------------------------
-ORIGINAL_PATH="$PATH"
 ERROR=0
 
 . "$(dirname $0)/setup.sh"
-check_dependencies $coverage git hg svn
+check_dependencies $coverage git
 if [ $? != 0 ]; then
     ERROR=1
 fi
@@ -56,7 +55,7 @@ export PYTEST_ADDOPTS=""
 
 N_PROCS=${N_PROCS:-auto}
 # Check if xdist is available
-if python -m pytest -VV 2>&1 | grep xdist; then
+if "${_RAMBLE_PYTHON:-python3}" -m pytest -VV 2>&1 | grep xdist; then
   export PYTEST_ADDOPTS="$PYTEST_ADDOPTS -n $N_PROCS"
 fi
 
@@ -64,7 +63,13 @@ fi
 # Run unit tests with code coverage
 #-----------------------------------------------------------
 
-if [[ "$LONG" == "true" ]]; then
+if [ $# -gt 0 ]; then
+  echo "Running specified unit tests..."
+  ${UNIT_TEST_COVERAGE_PREFIX} $(which ramble) unit-test ${PYTEST_ADDOPTS} -x --verbose "$@"
+  if [ $? != 0 ]; then
+    ERROR=1
+  fi
+elif [[ "$LONG" == "true" ]]; then
   echo "Running fast unit tests..."
   ${UNIT_TEST_COVERAGE_PREFIX} $(which ramble) unit-test ${PYTEST_ADDOPTS} -x --verbose --fast
   if [ $? != 0 ]; then
@@ -85,10 +90,10 @@ else
 fi
 
 if [[ "$UNIT_TEST_COVERAGE" == "true" ]]; then
-  coverage combine
+  coverage combine || ERROR=1
 fi
 
-if [[ "$PUSH_CODECOV" ]]; then
+if [[ "$PUSH_CODECOV" && "$ERROR" -eq 0 ]]; then
   if [[ "$TRIGGER_NAME" == Codecov-PR* && -z "$PR_NUMBER" ]]; then
     echo "Error: PR_NUMBER is not set for Codecov PR trigger ($TRIGGER_NAME)."
     exit 1
@@ -115,14 +120,14 @@ if [[ "$PUSH_CODECOV" ]]; then
     MERGE_BASE_SHA=$(git merge-base "$COMMIT_SHA" "origin/$TARGET_BRANCH" 2>/dev/null || (git fetch --unshallow 2>/dev/null && git merge-base "$COMMIT_SHA" "origin/$TARGET_BRANCH") || echo "")
     if [[ -n "$MERGE_BASE_SHA" ]]; then
       echo "Picking PR base: $MERGE_BASE_SHA"
-      codecovcli pr-base-picking --base-sha $MERGE_BASE_SHA --pr $PR_NUMBER --slug "Ramble-Project/ramble" --service github
+      codecovcli pr-base-picking --base-sha $MERGE_BASE_SHA --pr $PR_NUMBER --slug "Ramble-Project/ramble" --service github || ERROR=1
       UPLOAD_ARGS="$UPLOAD_ARGS --parent-sha $MERGE_BASE_SHA"
     fi
   else
     UPLOAD_ARGS="$UPLOAD_ARGS -B $TARGET_BRANCH"
     echo "Skipping pr-base-picking: PR_NUMBER not set"
   fi
-  codecovcli upload-process $UPLOAD_ARGS
+  codecovcli upload-process $UPLOAD_ARGS || ERROR=1
 fi
 
 if [ $ERROR == 1 ]; then

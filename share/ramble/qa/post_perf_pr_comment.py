@@ -15,7 +15,10 @@ import time
 import urllib.error
 import urllib.request
 
-import jwt
+try:
+    import jwt
+except ImportError:
+    jwt = None
 from google.cloud import bigquery
 
 # This is used to dedupe comments

@@ -20,7 +20,7 @@
 #
 ERROR=0
 . "$(dirname $0)/setup.sh"
-check_dependencies flake8
+check_dependencies isort black flake8 mypy ruff
 if [ $? != 0 ]; then
   ERROR=1
 fi

@@ -48,6 +48,9 @@ steps:
         # https://cloud.google.com/build/docs/configuring-builds/substitute-variable-values
         license_err=$$?
 
+        python3 share/ramble/qa/check_external_copyright.py
+        ext_copyright_err=$$?
+
         ramble help
         # $$ characters are required for cloud-build:
         # https://cloud.google.com/build/docs/configuring-builds/substitute-variable-values
@@ -68,7 +71,7 @@ steps:
 
         # Check to see if dependencies are loaded lazily and simple commands can still succeed
         if [ $$missing_req_err -gt 0 ]; then
-          echo " ***** ramble help call failed. Perhaps a required packed loaded too early?"
+          echo " ***** ramble help call failed. Perhaps a required package loaded too early?"
           error=1
         fi
 
@@ -98,6 +101,12 @@ steps:
           error=1
         fi
 
+        if [ $$ext_copyright_err -gt 0 ]; then
+          echo "External copyright check error = $$ext_copyright_err"
+          echo " ***** External copyright check failed"
+          error=1
+        fi
+
         if [ $$pyupgrade_err -gt 0 ]; then
           echo "pyupgrade check error = $$pyupgrade_err"
           echo " ***** pyupgrade check failed"
@@ -112,7 +121,7 @@ steps:
 substitutions:
   _SPACK_REF: v0.23.1
   _PYTHON_VER: 3.12.1
-  _BASE_IMG: rockylinux 
+  _BASE_IMG: rockylinux
   _BASE_VER: '8'
 timeout: 600s
 queueTtl: 7200s

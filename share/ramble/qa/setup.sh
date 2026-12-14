@@ -65,9 +65,6 @@ check_dependencies() {
                 hg)
                     pip_package=mercurial
                     ;;
-                kcov)
-                    search_package=kcov
-                    ;;
                 svn)
                     search_package=subversion
                     ;;
