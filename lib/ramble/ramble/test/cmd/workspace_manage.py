@@ -619,3 +619,682 @@ def test_remove_modifier_mode_pattern_filters_correctly(workspace_name):
     remaining = ws.index_modifiers()
     assert len(remaining) == 1
     assert remaining[0][1]["name"] == "ethtool"
+
+
+def test_manage_success_criteria_scopes_and_modes(workspace_name):
+    """Add, list, and remove success criteria across scopes and modes."""
+    ws = ramble.workspace.create(workspace_name)
+    ws.write()
+    global_args = ["-w", workspace_name]
+
+    workspace(
+        "manage",
+        "experiments",
+        "hostname",
+        "--wf",
+        "local",
+        "-v",
+        "n_ranks=1",
+        "-v",
+        "n_nodes=1",
+        global_args=global_args,
+    )
+
+    # 1. workspace scope (mode=string, match + file)
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "--name",
+        "ws_match",
+        "--mode",
+        "string",
+        "--match",
+        ".*",
+        "--file",
+        "{log_file}",
+        global_args=global_args,
+    )
+
+    # 2. application scope (mode=string, anti_match)
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "--scope",
+        "hostname",
+        "--name",
+        "app_anti",
+        "--mode",
+        "string",
+        "--anti-match",
+        "ERROR",
+        global_args=global_args,
+    )
+
+    # 3. workload scope (mode=fom_comparison)
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "--scope",
+        "hostname:local",
+        "--name",
+        "wl_fom",
+        "--mode",
+        "fom_comparison",
+        "--fom-name",
+        "possible hostname",
+        "--fom-context",
+        "null",
+        "--formula",
+        "'{value}' != ''",
+        global_args=global_args,
+    )
+
+    # 4. experiment scope (mode=string)
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "--scope",
+        "hostname:local:generated",
+        "--name",
+        "exp_str",
+        "--mode",
+        "string",
+        "--match",
+        "DONE",
+        global_args=global_args,
+    )
+
+    ramble.workspace.activate(ws)
+    ws._re_read()
+    indexed = ws.index_success_criteria()
+    assert len(indexed) == 4
+    assert [item[0] for item in indexed] == [
+        "workspace",
+        "hostname",
+        "hostname:local",
+        "hostname:local:generated",
+    ]
+    assert [item[1]["name"] for item in indexed] == [
+        "ws_match",
+        "app_anti",
+        "wl_fom",
+        "exp_str",
+    ]
+
+    list_out = workspace("manage", "success-criteria", "--list", global_args=global_args)
+    assert "Workspace contains 4 success criteria." in list_out
+    assert "0: Name: ws_match -- Mode: string" in list_out
+    assert "2: Name: wl_fom -- Mode: fom_comparison" in list_out
+
+    # Remove by index (-i 0)
+    workspace("manage", "success-criteria", "--remove", "-i", "0", global_args=global_args)
+    ramble.workspace.activate(ws)
+    ws._re_read()
+    assert [item[1]["name"] for item in ws.index_success_criteria()] == [
+        "app_anti",
+        "wl_fom",
+        "exp_str",
+    ]
+
+    # Remove by mode pattern
+    workspace(
+        "manage",
+        "success-criteria",
+        "--remove",
+        "-s",
+        "*",
+        "-m",
+        "fom_comparison",
+        global_args=global_args,
+    )
+    ramble.workspace.activate(ws)
+    ws._re_read()
+    assert [item[1]["name"] for item in ws.index_success_criteria()] == [
+        "app_anti",
+        "exp_str",
+    ]
+
+    # Remove remaining all by scope glob
+    workspace("manage", "success-criteria", "--remove", "-s", "*", global_args=global_args)
+    ramble.workspace.activate(ws)
+    ws._re_read()
+    assert ws.index_success_criteria() == []
+    with open(ws.config_file_path, encoding="utf-8") as f:
+        assert "success_criteria" not in f.read()
+
+
+def test_manage_success_criteria_overwrite_and_dry_run(workspace_name):
+    """Duplicate names error without --overwrite, and replace in-place with --overwrite."""
+    ws = ramble.workspace.create(workspace_name)
+    ws.write()
+    global_args = ["-w", workspace_name]
+
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "--name",
+        "check_pass",
+        "--mode",
+        "string",
+        "--match",
+        "OLD",
+        global_args=global_args,
+    )
+
+    # Without --overwrite, adding the same name in the same scope fails
+    with pytest.raises(
+        ramble.workspace.RambleWorkspaceError,
+        match=r"already exists in scope 'workspace'.*--overwrite",
+    ):
+        workspace(
+            "manage",
+            "success-criteria",
+            "--add",
+            "--name",
+            "check_pass",
+            "--mode",
+            "string",
+            "--match",
+            "NEW",
+            global_args=global_args,
+        )
+
+    ws._re_read()
+    assert ws.index_success_criteria() == [
+        ("workspace", {"name": "check_pass", "mode": "string", "match": "OLD"})
+    ]
+
+    # With --overwrite and --dry-run, config is printed but file on disk is unchanged
+    dry_out = workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "--name",
+        "check_pass",
+        "--mode",
+        "string",
+        "--match",
+        "NEW",
+        "--overwrite",
+        "--dry-run",
+        global_args=global_args,
+    )
+    assert "NEW" in dry_out
+    ws._re_read()
+    assert ws.index_success_criteria() == [
+        ("workspace", {"name": "check_pass", "mode": "string", "match": "OLD"})
+    ]
+
+    # With --overwrite, existing entry is replaced in-place
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "--name",
+        "check_pass",
+        "--mode",
+        "string",
+        "--match",
+        "NEW",
+        "--overwrite",
+        global_args=global_args,
+    )
+    ws._re_read()
+    assert ws.index_success_criteria() == [
+        ("workspace", {"name": "check_pass", "mode": "string", "match": "NEW"})
+    ]
+
+
+def test_manage_success_criteria_validation_errors(workspace_name):
+    """CLI and API validation guards reject invalid add/remove arguments cleanly."""
+    ws = ramble.workspace.create(workspace_name)
+    ws.write()
+    global_args = ["-w", workspace_name]
+
+    # CLI: --add requires both --name and --mode
+    with pytest.raises(ramble.error.RambleCommandError, match="requires --name and --mode"):
+        workspace(
+            "manage",
+            "success-criteria",
+            "--add",
+            "--name",
+            "only_name",
+            global_args=global_args,
+        )
+
+    # CLI: --remove cannot combine --criteria-index with pattern flags
+    with pytest.raises(ramble.error.RambleCommandError, match="not both"):
+        workspace(
+            "manage",
+            "success-criteria",
+            "--remove",
+            "--criteria-index",
+            "0",
+            "--scope",
+            "workspace",
+            global_args=global_args,
+        )
+
+    # API: add_success_criteria preconditions and per-mode validation
+    with pytest.raises(ramble.workspace.RambleWorkspaceError, match="without a name"):
+        ws.add_success_criteria(name="", mode="string", match="ok")
+
+    with pytest.raises(ramble.workspace.RambleWorkspaceError, match="is not valid"):
+        ws.add_success_criteria(name="bad_mode", mode="invalid_mode")
+
+    with pytest.raises(ramble.workspace.RambleWorkspaceError, match="requires exactly one"):
+        ws.add_success_criteria(name="str_none", mode="string")
+
+    with pytest.raises(ramble.workspace.RambleWorkspaceError, match="requires exactly one"):
+        ws.add_success_criteria(name="str_both", mode="string", match="a", anti_match="b")
+
+    with pytest.raises(
+        ramble.workspace.RambleWorkspaceError, match="only valid for mode='fom_comparison'"
+    ):
+        ws.add_success_criteria(name="str_fom", mode="string", match="a", fom_name="f")
+
+    with pytest.raises(ramble.workspace.RambleWorkspaceError, match="requires both"):
+        ws.add_success_criteria(name="fom_missing", mode="fom_comparison", fom_name="f")
+
+    with pytest.raises(
+        ramble.workspace.RambleWorkspaceError, match="only valid for mode='string'"
+    ):
+        ws.add_success_criteria(
+            name="fom_match", mode="fom_comparison", fom_name="f", formula="{value} > 0", match="a"
+        )
+
+    with pytest.raises(ramble.workspace.RambleWorkspaceError, match="is not valid"):
+        ws.add_success_criteria(name="app_fn", mode="application_function")
+
+    # Failed adds must leave ramble.yaml completely untouched
+    ws._re_read()
+    assert ws.index_success_criteria() == []
+    with open(ws.config_file_path, encoding="utf-8") as f:
+        assert "success_criteria" not in f.read()
+
+    # API: remove_success_criteria guards
+    with pytest.raises(ramble.workspace.RambleWorkspaceError, match="not both"):
+        ws.remove_success_criteria(remove_index=0, scope_pattern="workspace")
+
+    with pytest.raises(ramble.workspace.RambleWorkspaceError, match="integer index"):
+        ws.remove_success_criteria(remove_index=True)
+
+    with pytest.raises(
+        ramble.workspace.RambleWorkspaceError, match="contains no success criteria"
+    ):
+        ws.remove_success_criteria(remove_index=0)
+
+    ws.add_success_criteria(name="one_item", mode="string", match="ok")
+    with pytest.raises(ramble.workspace.RambleWorkspaceError, match=r"Valid index is 0\."):
+        ws.remove_success_criteria(remove_index=1)
+
+
+def test_manage_success_criteria_list_signifies_overrides(workspace_name):
+    """--list signifies when a config criterion overrides an object-defined criterion."""
+    ws = ramble.workspace.create(workspace_name)
+    ws.write()
+    global_args = ["-w", workspace_name]
+
+    workspace(
+        "manage",
+        "experiments",
+        "hostname",
+        "--wf",
+        "local",
+        "-v",
+        "n_ranks=1",
+        "-v",
+        "n_nodes=1",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "modifiers",
+        "--add",
+        "--name",
+        "exit-code",
+        "--scope",
+        "workspace",
+        global_args=global_args,
+    )
+
+    # Overrides application-defined 'wrote_anything' from hostname
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "--scope",
+        "hostname",
+        "--name",
+        "wrote_anything",
+        "--mode",
+        "string",
+        "--match",
+        "myhost",
+        global_args=global_args,
+    )
+
+    # Overrides modifier-defined 'Final Exit Code Zero' from exit-code
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "--scope",
+        "workspace",
+        "--name",
+        "Final Exit Code Zero",
+        "--mode",
+        "string",
+        "--match",
+        "Final exit code: 0",
+        global_args=global_args,
+    )
+
+    # Custom config criterion that does not override any object-defined criterion
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "--scope",
+        "hostname:local",
+        "--name",
+        "custom_only",
+        "--mode",
+        "string",
+        "--match",
+        ".*",
+        global_args=global_args,
+    )
+
+    list_out = workspace("manage", "success-criteria", "--list", global_args=global_args)
+    assert (
+        "0: Name: Final Exit Code Zero -- Mode: string -- Overrides: modifier::exit-code"
+        in list_out
+    )
+    assert (
+        "1: Name: wrote_anything -- Mode: string -- Overrides: application::hostname" in list_out
+    )
+    assert "2: Name: custom_only -- Mode: string\n" in list_out
+
+
+def test_manage_success_criteria_overlapping_duplicates_and_list_resilience(workspace_name):
+    """Overlapping duplicate names fail on --add, sibling apps are allowed, and --list survives."""
+    ws = ramble.workspace.create(workspace_name)
+    ws.write()
+    global_args = ["-w", workspace_name]
+
+    workspace(
+        "manage",
+        "experiments",
+        "hostname",
+        "--wf",
+        "local",
+        "-v",
+        "n_ranks=1",
+        "-v",
+        "n_nodes=1",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "experiments",
+        "gromacs",
+        "--wf",
+        "water_bare",
+        "-v",
+        "n_ranks=1",
+        "-v",
+        "n_nodes=1",
+        "--default-variable-value",
+        "1",
+        global_args=global_args,
+    )
+
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "-s",
+        "workspace",
+        "-n",
+        "check1",
+        "-m",
+        "string",
+        "--match",
+        "ok",
+        global_args=global_args,
+    )
+
+    # Adding the same name in an overlapping child scope must fail (even with --overwrite)
+    with pytest.raises(
+        ramble.workspace.RambleWorkspaceError, match="overlapping scope 'workspace'"
+    ):
+        workspace(
+            "manage",
+            "success-criteria",
+            "--add",
+            "-s",
+            "hostname",
+            "-n",
+            "check1",
+            "-m",
+            "string",
+            "--match",
+            "ok2",
+            "--overwrite",
+            global_args=global_args,
+        )
+
+    # Sibling applications do not overlap and may share a criterion name
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "-s",
+        "hostname",
+        "-n",
+        "sibling_check",
+        "-m",
+        "string",
+        "--match",
+        "ok",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "-s",
+        "gromacs",
+        "-n",
+        "sibling_check",
+        "-m",
+        "string",
+        "--match",
+        "ok",
+        global_args=global_args,
+    )
+
+    # Manually inject a duplicate across overlapping scopes and confirm --list still prints indices
+    ramble.workspace.activate(ws)
+    ws._re_read()
+    hostname_sec = ws._get_scope_section("hostname")
+    hostname_sec["success_criteria"].append({"name": "check1", "mode": "string", "match": "dup"})
+    ws.write_config("workspace")
+
+    list_out = workspace("manage", "success-criteria", "--list", global_args=global_args)
+    assert "Workspace contains 4 success criteria." in list_out
+    assert "0: Name: check1 -- Mode: string" in list_out
+    assert "2: Name: check1 -- Mode: string" in list_out
+
+
+def test_manage_success_criteria_namespaced_overrides(workspace_name):
+    """--list preserves repo namespace when matching -- Overrides:."""
+    ws = ramble.workspace.create(workspace_name)
+    ws.write()
+    global_args = ["-w", workspace_name]
+
+    workspace(
+        "manage",
+        "experiments",
+        "builtin.hostname",
+        "--wf",
+        "local",
+        "-v",
+        "n_ranks=1",
+        "-v",
+        "n_nodes=1",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "-s",
+        "builtin.hostname",
+        "-n",
+        "wrote_anything",
+        "-m",
+        "string",
+        "--match",
+        "myhost",
+        global_args=global_args,
+    )
+
+    ns_list = workspace("manage", "success-criteria", "--list", global_args=global_args)
+    assert "Success criteria scope: builtin.hostname" in ns_list
+    assert "0: Name: wrote_anything -- Mode: string -- Overrides: application::hostname" in ns_list
+
+
+def test_manage_success_criteria_versioned_overrides(workspace_name):
+    """--list and --remove preserve @version so multiple app versions do not conflate overrides."""
+    ws = ramble.workspace.create(workspace_name)
+    ws.write()
+    with open(ws.config_file_path, "w", encoding="utf-8") as f:
+        f.write("""ramble:
+  variants:
+    system: user-managed
+  variables:
+    processes_per_node: 1
+    n_nodes: 1
+  applications:
+    wrf@4.2:
+      modifiers:
+      - name: exit-code
+      workloads:
+        CONUS_12km:
+          experiments:
+            exp_v4: {}
+    wrf@3.9.1.1:
+      success_criteria:
+      - name: Final Exit Code Zero
+        mode: string
+        match: "ok"
+      workloads:
+        CONUS_12km:
+          experiments:
+            exp_v3: {}
+  software:
+    packages: {}
+    environments: {}
+""")
+
+    global_args = ["-w", workspace_name]
+    ver_list = workspace("manage", "success-criteria", "--list", global_args=global_args)
+    assert "Success criteria scope: wrf@3.9.1.1" in ver_list
+    assert "0: Name: Final Exit Code Zero -- Mode: string\n" in ver_list
+    assert "Overrides:" not in ver_list
+
+    # Index removal on a versioned app scope should also succeed
+    rem_out = workspace(
+        "manage", "success-criteria", "--remove", "-i", "0", global_args=global_args
+    )
+    assert "Removed 1 success criteria from workspace." in rem_out
+
+
+def test_manage_success_criteria_remove_without_scope(workspace_name):
+    """--remove with only --name or --mode defaults scope_pattern to '*'."""
+    ws = ramble.workspace.create(workspace_name)
+    ws.write()
+    global_args = ["-w", workspace_name]
+
+    workspace(
+        "manage",
+        "experiments",
+        "hostname",
+        "--wf",
+        "local",
+        "-v",
+        "n_ranks=1",
+        "-v",
+        "n_nodes=1",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "-s",
+        "workspace",
+        "-n",
+        "keep_me",
+        "-m",
+        "string",
+        "--match",
+        "ok",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "-s",
+        "hostname",
+        "-n",
+        "drop_by_name",
+        "-m",
+        "string",
+        "--match",
+        "ok",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "success-criteria",
+        "--add",
+        "-s",
+        "hostname:local",
+        "-n",
+        "drop_by_mode",
+        "-m",
+        "fom_comparison",
+        "--fom-name",
+        "possible hostname",
+        "--formula",
+        "'{value}' != ''",
+        global_args=global_args,
+    )
+
+    rem_name = workspace(
+        "manage", "success-criteria", "--remove", "--name", "drop_by_name", global_args=global_args
+    )
+    assert "Removed 1 success criteria from workspace." in rem_name
+
+    rem_mode = workspace(
+        "manage",
+        "success-criteria",
+        "--remove",
+        "--mode",
+        "fom_comparison",
+        global_args=global_args,
+    )
+    assert "Removed 1 success criteria from workspace." in rem_mode
+
+    ramble.workspace.activate(ws)
+    ws._re_read()
+    assert [item[1]["name"] for item in ws.index_success_criteria()] == ["keep_me"]

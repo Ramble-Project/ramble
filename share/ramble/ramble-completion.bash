@@ -958,7 +958,7 @@ _ramble_workspace_manage() {
     then
         RAMBLE_COMPREPLY="-h --help --dry-run"
     else
-        RAMBLE_COMPREPLY="experiments software includes modifiers filter-groups variables"
+        RAMBLE_COMPREPLY="experiments software includes modifiers filter-groups variables success-criteria"
     fi
 }
 
@@ -1010,4 +1010,8 @@ _ramble_workspace_manage_filter_groups_blame() {
 
 _ramble_workspace_manage_variables() {
     RAMBLE_COMPREPLY="-h --help --list -l --add --remove --variable-index -i --variable -v --scope -s --overwrite -o --dry-run"
+}
+
+_ramble_workspace_manage_success_criteria() {
+    RAMBLE_COMPREPLY="-h --help --list -l --add --remove --criteria-index -i --scope -s --name -n --mode -m --match --anti-match --file --fom-name --fom-context --formula --overwrite -o --dry-run"
 }
