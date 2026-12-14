@@ -6,7 +6,7 @@
    option. This file may not be copied, modified, or distributed
    except according to those terms.
 
-.. getting_started:
+.. _getting_started:
 
 ===============
 Getting Started
@@ -34,15 +34,17 @@ can include anything from:
 System Requirements
 --------------------
 
-Ramble requires Python 3.6.8 or greater. Some applications also require
-`Spack <https://spack.io/about/#install-spack>`_, which is used for managing
-binaries and their dependencies.
+Ramble requires Python 3.6.8 or greater. If your experiments use a package
+manager (such as `Spack <https://spack.io/about/#install-spack>`_, EESSI, or
+Environment Modules), that tool must also be available on the system; see
+:doc:`package_managers` for details.
 
-Ramble's Python dependencies are listed within the top level requirements.txt
+Ramble's Python dependencies are listed in the top-level ``requirements.txt``
 file.
 
-For Ramble developers, pytest and flake8 are required for linting and performing
-unit tests.
+For Ramble developers, additional linting and testing dependencies (used by
+``ramble style`` and ``ramble unit-test``) are listed in
+``requirements-dev.txt``.
 
 -------------
 Installation
@@ -320,7 +322,7 @@ Ramble Workspaces
 
 To configure experiments, you need to use a Ramble workspace. A workspace is a
 self contained directory that contains configuration files, template files, and
-eventually will contain spack environments, input files, and experiment
+eventually will contain software environments, input files, and experiment
 execution directories.
 
 Workspaces fall into one of two categories:
@@ -492,3 +494,11 @@ And you can create a tar-ball with:
 .. code-block:: console
 
     $ ramble workspace archive -t
+
+-----------
+Next Steps
+-----------
+
+Once Ramble is installed, continue with the hands-on :doc:`tutorials` to build
+and run your first experiments, or see :doc:`workspace_config` for a reference
+on configuring ``ramble.yaml``.
