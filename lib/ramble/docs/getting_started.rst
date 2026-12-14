@@ -27,8 +27,36 @@ Ramble can be used to configure a variety of experiments for applications. These
 can include anything from:
 
 * Scientific parameter sweeps
-* Performance focused scalaing studies
+* Performance focused scaling studies
 * Compiler flag sweeps
+
+.. _why-ramble:
+
+------------
+Why Ramble?
+------------
+
+Ramble was created to accelerate productivity, improve experiment portability,
+and increase reproducibility across computational workloads.
+
+To **accelerate productivity**, Ramble handles the full experiment
+lifecycle—from installing software and acquiring inputs to execution and
+analysis—making it easier to manage large sets of experiments and run complex,
+multi-dimensional explorations across both parameter sweeps and software
+changes.
+
+To **improve experiment portability**, Ramble captures domain knowledge in
+portable, reusable definitions (:doc:`applications <application_list>`,
+:doc:`package managers <package_managers>`,
+:doc:`workflow managers <workflow_managers>`, and
+:ref:`modifiers <modifiers-config>`). Sharing these definitions makes it easier
+to exchange experiments across teams and systems and lowers the barrier to
+exploring new fields.
+
+To **increase reproducibility**, Ramble captures experimental context and
+provenance alongside performance metrics inside a self-contained
+:doc:`workspace <workspace>`, using strongly defined output formats that make
+:doc:`results <results>` easier to discover, compare, and verify.
 
 --------------------
 System Requirements
