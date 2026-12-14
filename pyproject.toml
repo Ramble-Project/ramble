@@ -42,7 +42,7 @@ force-exclude = '''
 /(
     \.git
   | etc
-  | share(?!\/ramble\/scripts\/)
+  | share(?!/ramble/scripts/)
   | var
   | lib/ramble/spack
   | lib/ramble/llnl

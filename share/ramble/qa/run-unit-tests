@@ -26,7 +26,7 @@
 #-----------------------------------------------------------
 ERROR=0
 
-. "$(dirname $0)/setup.sh"
+. "$(dirname $0)/setup.sh" || exit 1
 check_dependencies $coverage git
 if [ $? != 0 ]; then
     ERROR=1
@@ -34,7 +34,7 @@ fi
 
 # Move to root directory of Ramble
 # Allows script to be run from anywhere
-cd "$RAMBLE_ROOT"
+cd "$RAMBLE_ROOT" || exit 1
 
 # Run ramble help to cover command import
 bin/ramble -h
