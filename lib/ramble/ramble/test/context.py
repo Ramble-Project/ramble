@@ -118,3 +118,61 @@ class TestContext(unittest.TestCase):
         self.assertEqual(raw_dict["matrix"], ["{mat_ref}"])
         self.assertEqual(c1.zips["my_zip"], ["{var_ref}"])
         self.assertEqual(c1.matrices, [["{mat_ref}"]])
+
+    def test_override_pins_across_contexts(self):
+        import ramble.util.ramble_yaml as ryaml
+        from ramble.context import create_context_from_dict
+
+        ws_dict = ryaml.load_config("""\
+variables:
+  pinned_var:: ws_val
+  normal_var: ws_val
+variants:
+  workflow_manager:: slurm
+  package_manager: spack
+zips:
+  pinned_zip:: [a, b]
+  normal_zip: [a, b]
+""")
+        app_dict = ryaml.load_config("""\
+variables:
+  pinned_var: app_val
+  normal_var: app_val
+variants:
+  workflow_manager: google-batch
+  package_manager: pip
+zips:
+  pinned_zip: [a, b, c]
+  normal_zip: [a, b, c]
+""")
+        ws_ctx = create_context_from_dict("ws", ws_dict)
+        app_ctx = create_context_from_dict("app", app_dict)
+
+        merged = Context()
+        merged.merge_context(ws_ctx)
+        merged.merge_context(app_ctx)
+
+        self.assertEqual(merged.variables["pinned_var"], "ws_val")
+        self.assertEqual(merged.variables["normal_var"], "app_val")
+        self.assertEqual(merged.variants["workflow_manager"], "slurm")
+        self.assertEqual(merged.variants["package_manager"], "pip")
+        self.assertEqual(merged.zips["pinned_zip"], ["a", "b"])
+        self.assertEqual(merged.zips["normal_zip"], ["a", "b", "c"])
+
+    def test_narrower_override_and_force_merge(self):
+        import ramble.util.ramble_yaml as ryaml
+        from ramble.context import create_context_from_dict
+
+        ws_ctx = create_context_from_dict("ws", ryaml.load_config("variables:\n  foo:: ws\n"))
+        app_ctx = create_context_from_dict("app", ryaml.load_config("variables:\n  foo:: app\n"))
+        exp_ctx = create_context_from_dict("exp", ryaml.load_config("variables:\n  foo: exp\n"))
+        req_ctx = create_context_from_dict("req", ryaml.load_config("variables:\n  foo: req\n"))
+
+        merged = Context()
+        merged.merge_context(ws_ctx)
+        merged.merge_context(app_ctx)
+        merged.merge_context(exp_ctx)
+        self.assertEqual(merged.variables["foo"], "app")
+
+        merged.merge_context(req_ctx, force=True)
+        self.assertEqual(merged.variables["foo"], "req")

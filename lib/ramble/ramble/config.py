@@ -1180,6 +1180,36 @@ def get_valid_type(path):
     raise ConfigError(f"Cannot determine valid type for path '{path}'.")
 
 
+_CONTEXT_CONTAINERS = frozenset({"applications", "workloads", "experiments"})
+
+
+def _should_override_list(path):
+    """Return True if a list at ``path`` should override rather than merge.
+
+    Lists under ``variables``, ``zips``, ``matrix``, and ``matrices`` represent
+    experiment values or sweep definitions (such as parallel zip vectors) rather
+    than search paths or additive collections. Higher-precedence scopes replace
+    them cleanly without prepending or deduplicating.
+    """
+    if not path:
+        return False
+
+    if path[-1] in ("matrix", "matrices"):
+        if len(path) < 2 or path[-2] not in _CONTEXT_CONTAINERS:
+            return True
+
+    if len(path) >= 2 and path[-2] == "zips":
+        if len(path) < 3 or path[-3] not in _CONTEXT_CONTAINERS:
+            return True
+
+    for idx, part in enumerate(path[:-1]):
+        if part == "variables":
+            if idx == 0 or path[idx - 1] not in _CONTEXT_CONTAINERS:
+                return True
+
+    return False
+
+
 def merge_yaml(dest, source, path=None):
     """Merges source into dest; entries in source take precedence over dest.
 
@@ -1189,7 +1219,9 @@ def merge_yaml(dest, source, path=None):
        dest = merge_yaml(dest, source)
 
     In the result, elements from lists from ``source`` will appear before
-    elements of lists from ``dest``. Likewise, when iterating over keys
+    elements of lists from ``dest`` (with deduplication), except for lists
+    under ``variables``, ``zips``, ``matrix``, and ``matrices``, which replace
+    lower-precedence lists by default. Likewise, when iterating over keys
     or items in merged ``OrderedDict`` objects, keys from ``source`` will
     appear before keys from ``dest``.
 
@@ -1207,8 +1239,11 @@ def merge_yaml(dest, source, path=None):
     if source is None:
         return None
 
-    # Source list is prepended (for precedence)
+    # Source list overrides for experiment value/sweep sections, or is
+    # prepended and deduplicated for search paths and additive collections.
     if they_are(list):
+        if _should_override_list(path):
+            return copy.deepcopy(source)
         # Make sure to copy ruamel comments
         dest[:] = source + [x for x in dest if x not in source]
         return dest

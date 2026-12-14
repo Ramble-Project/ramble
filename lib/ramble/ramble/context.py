@@ -15,6 +15,31 @@ import ramble.util.ramble_yaml as ryaml
 from ramble.namespace import namespace
 
 
+def _is_override(key):
+    """Return True if a YAML key was declared with the `::` override syntax."""
+    return bool(getattr(key, "override", False))
+
+
+def _merge_dict_with_overrides(dest, source, override_keys, copy_list=False, force=False):
+    """Merge ``source`` mapping into ``dest``, honoring `::` override keys.
+
+    Keys previously pinned with ``::`` are preserved unless ``source`` also
+    marks the key with ``::`` or ``force`` is True (e.g., for required
+    contexts).
+    """
+    for key, val in source.items():
+        key_is_override = _is_override(key)
+        if not force and key in override_keys and not key_is_override:
+            continue
+        if key in dest:
+            dest.pop(key)
+        dest[key] = list(val) if copy_list else val
+        if key_is_override:
+            override_keys.add(key)
+        elif force:
+            override_keys.discard(key)
+
+
 class ContextError(ramble.error.RambleError):
     """Exception raised for errors in context parsing and handling."""
 
@@ -67,12 +92,19 @@ class Context:
         self.tables = []
         self.is_template = False
         self.n_repeats = 0
+        self._override_keys = {}
+
+    def _get_override_keys(self, section_name, dest):
+        """Return (and lazily seed) the set of `::`-pinned keys for a section."""
+        if section_name not in self._override_keys:
+            self._override_keys[section_name] = {k for k in dest if _is_override(k)}
+        return self._override_keys[section_name]
 
     @property
     def escaped_name(self):
         return color.escape_str(self.context_name)
 
-    def merge_context(self, in_context):
+    def merge_context(self, in_context, force=False):
         """Merges another Context into this Context."""
 
         internal_sections = [
@@ -84,9 +116,19 @@ class Context:
         ]
 
         if in_context.variables:
-            self.variables.update(in_context.variables)
+            _merge_dict_with_overrides(
+                self.variables,
+                in_context.variables,
+                self._get_override_keys("variables", self.variables),
+                force=force,
+            )
         if in_context.variants:
-            self.variants.update(in_context.variants)
+            _merge_dict_with_overrides(
+                self.variants,
+                in_context.variants,
+                self._get_override_keys("variants", self.variants),
+                force=force,
+            )
         if in_context.version:
             self.version = in_context.version
         if in_context.env_variables:
@@ -128,8 +170,13 @@ class Context:
         if in_context.exclude:
             self.exclude = in_context.exclude
         if in_context.zips:
-            for zip_name, zip_def in in_context.zips.items():
-                self.zips[zip_name] = list(zip_def)
+            _merge_dict_with_overrides(
+                self.zips,
+                in_context.zips,
+                self._get_override_keys("zips", self.zips),
+                copy_list=True,
+                force=force,
+            )
         if in_context.matrices:
             self.matrices = [list(matrix) for matrix in in_context.matrices]
         if in_context.tags:

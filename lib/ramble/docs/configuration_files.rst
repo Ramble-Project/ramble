@@ -120,6 +120,71 @@ defined within a workspace scope.
 Ramble's merging logic closely follows `Spack's configuration scope logic
 <https://spack.readthedocs.io/en/latest/configuration.html#configuration-scopes>`_.
 
+.. _configuration_merging_and_overrides:
+
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Merging and Overriding Configuration Values
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+When the same configuration section appears in multiple scopes (for example, an
+included file and ``ramble.yaml``), Ramble merges scopes from lowest to highest
+precedence using the following rules:
+
+* **Scalars and mismatched types**: The higher-precedence scope replaces the
+  lower-precedence value.
+* **Dictionaries**: Merged recursively key-by-key, with higher-precedence keys
+  overriding lower-precedence keys. This includes dictionary variables defined
+  under ``variables:`` (allowing a single field of a dictionary variable to be
+  overridden without re-specifying the entire dictionary). Named
+  ``filter_groups`` entries are an exception and replace lower-precedence
+  definitions wholesale.
+* **Lists under variables, zips, matrix, and matrices**:
+  Higher-precedence lists **replace** lower-precedence lists by default. This
+  ensures vector variables and positional ``zips`` (which may contain
+  intentional duplicate entries) are never altered by list merging or
+  deduplication.
+* **Lists in search-path and additive sections**: Lists in sections such as
+  ``repos`` (and ``*_repos``), ``config:workspace_dirs``, ``include``,
+  ``modifiers``, ``success_criteria``, ``tables``, ``tags``,
+  ``software:environments:<env>:packages``, and ``env_vars``
+  (``prepend``/``append``/``unset``) are **prepended and deduplicated**, placing
+  higher-precedence entries first.
+
+Double-Colon Override Syntax (``::``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Any unquoted YAML dictionary key can be suffixed with ``::`` instead of ``:``
+to force a complete override instead of merging:
+
+* **Within configuration scopes**: Suffixing a dictionary or list key with
+  ``::`` replaces the entire lower-precedence value instead of merging into it
+  (for example, replacing an entire dictionary variable, an ``env_vars`` list,
+  or a ``software`` entry).
+* **Across experiment contexts**: Ramble evaluates configuration scopes first
+  (per section) and experiment contexts second (``workspace`` < ``application``
+  < ``workload`` < ``experiment`` < ``required``). Without ``::``, a narrower
+  context defined in an included file (such as
+  ``applications: <app>: variables:``) takes precedence over a broader context
+  in ``ramble.yaml`` (such as top-level ``ramble: variables:``), and Ramble
+  emits a warning when a definition written directly in ``ramble.yaml`` is
+  shadowed by an included file in a narrower context. Suffixing a key under
+  ``variables``, ``variants``, or ``zips`` with ``::`` pins that definition so
+  non-override definitions in narrower contexts cannot overwrite it (unless a
+  narrower context also uses ``::``; ``required`` context values always take
+  highest precedence).
+
+.. code-block:: yaml
+
+    ramble:
+      include:
+      - /path/to/suite_configs/applications/gromacs
+      variants:
+        # Pins workflow_manager even if the included application block sets it
+        workflow_manager:: slurm
+      variables:
+        # Pins slurm_partition across application/workload/experiment contexts
+        slurm_partition:: [h4dhighmemlssd]
+
 .. _application-config:
 
 --------------------

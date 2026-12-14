@@ -84,12 +84,96 @@ class ExperimentSet:
 
         self._set_context(self._contexts.workspace, workspace_context)
 
+        self._realpath_cache = {}
+        self._shadowing_warnings_emitted = set()
+        ws_config_path = getattr(workspace, "config_file_path", None)
+        self._ws_config_realpath = (
+            self._cached_realpath(ws_config_path) if ws_config_path else None
+        )
+        self._ws_file_definitions = self._collect_workspace_file_definitions(workspace_context)
+
         # Set some base variables from the workspace definition.
         self.set_base_var(self.keywords.log_dir, workspace.log_dir)
         self.set_base_var(
             self.keywords.env_name, Expander.expansion_str(self.keywords.application_spec)
         )
         self.set_base_var(self.keywords.ramble_version, ramble.ramble_version)
+
+    def _cached_realpath(self, path):
+        if path not in self._realpath_cache:
+            self._realpath_cache[path] = os.path.realpath(path)
+        return self._realpath_cache[path]
+
+    def _collect_workspace_file_definitions(self, workspace_context):
+        """Record non-override definitions coming directly from ramble.yaml."""
+        if not self._ws_config_realpath:
+            return {}
+
+        definitions = {}
+        sections = (
+            ("Variable", workspace_context.variables),
+            ("Variant", workspace_context.variants),
+            ("Zip", workspace_context.zips),
+        )
+        for label, section_dict in sections:
+            if not section_dict:
+                continue
+            section_defs = {}
+            for key, val in section_dict.items():
+                if getattr(key, "override", False):
+                    continue
+                mark = getattr(key, "_start_mark", None)
+                mark_name = getattr(mark, "name", None)
+                if not mark_name or not os.path.isabs(mark_name):
+                    continue
+                if self._cached_realpath(mark_name) == self._ws_config_realpath:
+                    line = getattr(mark, "line", None)
+                    loc = f"{mark_name}:{line + 1}" if line is not None else mark_name
+                    section_defs[str(key)] = (val, mark_name, loc)
+            if section_defs:
+                definitions[label] = section_defs
+        return definitions
+
+    def _warn_on_shadowed_workspace_definitions(self, context_enum, in_context):
+        """Warn once when a narrower context from an included file shadows ramble.yaml."""
+        if not self._ws_file_definitions:
+            return
+
+        sections = (
+            ("Variable", in_context.variables),
+            ("Variant", in_context.variants),
+            ("Zip", in_context.zips),
+        )
+        for label, in_dict in sections:
+            ws_defs = self._ws_file_definitions.get(label)
+            if not ws_defs or not in_dict:
+                continue
+            for in_key, in_val in in_dict.items():
+                key_str = str(in_key)
+                if key_str not in ws_defs:
+                    continue
+                ws_val, ws_file, ws_loc = ws_defs[key_str]
+                if ws_val == in_val:
+                    continue
+                in_mark = getattr(in_key, "_start_mark", None)
+                in_file = getattr(in_mark, "name", None)
+                if not in_file or not os.path.isabs(in_file):
+                    continue
+                if self._cached_realpath(in_file) == self._ws_config_realpath:
+                    continue
+                warn_id = (label, key_str, ws_file, in_file, context_enum.name)
+                if warn_id in self._shadowing_warnings_emitted:
+                    continue
+                self._shadowing_warnings_emitted.add(warn_id)
+                in_line = getattr(in_mark, "line", None)
+                in_loc = f"{in_file}:{in_line + 1}" if in_line is not None else in_file
+                logger.warn(
+                    f"{label} '{key_str}' defined in {ws_loc} (workspace context) "
+                    f"is overridden by {in_loc} ({context_enum.name} context). "
+                    f"Use '{key_str}::' in ramble.yaml to force it to take precedence "
+                    f"across contexts, or override it in the {context_enum.name} context. "
+                    "Run 'ramble config blame' to inspect merged settings."
+                )
 
     def read_config_vars(self, workspace):
         global_context = ramble.context.Context()
@@ -517,7 +601,16 @@ class ExperimentSet:
         final_context = ramble.context.Context()
 
         for context in self._contexts:
-            final_context.merge_context(self._context[context])
+            if context in (
+                self._contexts.application,
+                self._contexts.workload,
+                self._contexts.experiment,
+            ):
+                self._warn_on_shadowed_workspace_definitions(context, self._context[context])
+            final_context.merge_context(
+                self._context[context],
+                force=(context == self._contexts.required),
+            )
 
         for context in self._contexts:
             if context not in no_var_contexts:

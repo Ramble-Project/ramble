@@ -905,6 +905,42 @@ Supported path variables include:
 For more information, see the relevant portion of Spack's documentation on
 `including configurations <https://spack.readthedocs.io/en/latest/environments.html#included-configurations>`_.
 
+Overriding Included Configurations
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Entries listed earlier in ``include:`` have higher precedence than entries
+listed later, and ``ramble.yaml`` has higher precedence than all ``include:``
+entries at the same context level:
+
+* **Same context level**: Defining a scalar or list variable (or a ``zips``,
+  ``matrix``, or ``matrices`` entry) in ``ramble.yaml`` at the same context
+  level as an included file replaces the included value directly—no ``::`` is
+  needed. Dictionary variables merge key-by-key unless ``::`` is used.
+* **Across context levels**: Because experiment contexts merge in order
+  (``workspace`` < ``application`` < ``workload`` < ``experiment``), a variable
+  or variant set inside an included file's ``applications:`` block takes
+  precedence over top-level ``ramble: variables:`` or ``ramble: variants:`` in
+  ``ramble.yaml`` (and Ramble emits a warning pointing to both files). To
+  override it from ``ramble.yaml``, either define the override in the matching
+  context or use the ``::`` override suffix:
+
+.. code-block:: yaml
+
+    ramble:
+      include:
+      - /path/to/suite_configs/partitions
+      - /path/to/suite_configs/applications/intel-mlc
+      variables:
+        # Replaces workspace-level lists from partitions/variables.yaml directly
+        slurm_partition: [h4dhighmemlssd]
+        platform: [h4d]
+        # Uses `::` to also override `scaling_nodes` set inside intel-mlc's
+        # application context
+        scaling_nodes:: [1, 2]
+
+See :ref:`configuration_merging_and_overrides` for full details on list merging,
+context precedence, and ``::`` syntax.
+
 .. _workspace_internals:
 
 ^^^^^^^^^^^^^^^^^^^^^
