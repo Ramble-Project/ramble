@@ -1,5 +1,3 @@
-from typing import Any, Optional, Union
-
 # Copyright 2022-2026 The Ramble Authors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
@@ -7,6 +5,8 @@ from typing import Any, Optional, Union
 # <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
+
+from typing import Any, Dict, Optional, Union
 
 
 def list_str_to_list(in_str: str) -> Union[str, list]:
@@ -25,6 +25,44 @@ def list_str_to_list(in_str: str) -> Union[str, list]:
     temp = in_str.replace("[", "").replace("]", "")
     out_value = [strip_quotes(part) for part in temp.split(",")]
     return out_value
+
+
+def dict_str_to_dict(in_str: str) -> Union[str, Dict[str, Any]]:
+    """Convert a flat brace-delimited key:value string into a Python dict.
+
+    For example, '{foo:bar,baz:blah}' becomes {'foo': 'bar', 'baz': 'blah'}.
+    Preserves Ramble variable references such as '{var}' or '{a}:{b}' as strings.
+    """
+    stripped = in_str.strip()
+    if not (stripped.startswith("{") and stripped.endswith("}")):
+        return in_str
+
+    inner = stripped[1:-1].strip()
+    if not inner:
+        return {}
+
+    # Two separate '{...}' blocks like '{a}:{b}' have '}' before '{'
+    if "{" in inner and "}" in inner and inner.index("}") < inner.index("{"):
+        return in_str
+    if "{" in inner or "}" in inner:
+        raise ValueError("Nested or unbalanced braces are not supported.")
+
+    parts = [part.strip() for part in inner.split(",")]
+    # No single ':' in any entry (ignoring '::') -> Ramble '{var}' or '{app::var}'
+    if all(":" not in part.replace("::", "") for part in parts):
+        return in_str
+
+    out_dict: Dict[str, Any] = {}
+    for part in parts:
+        if ":" not in part.replace("::", ""):
+            raise ValueError(f"Invalid dict entry {part!r} in {in_str!r}. Expected 'key:value'.")
+        key_str, val_str = part.split(":", 1)
+        key = strip_quotes(key_str)
+        if not key:
+            raise ValueError(f"Empty key in dict entry {part!r} of {in_str!r}.")
+        out_dict[key] = strip_quotes(val_str)
+
+    return out_dict
 
 
 def strip_quotes(in_str: str) -> str:
