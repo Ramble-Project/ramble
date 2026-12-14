@@ -2969,10 +2969,12 @@ cd "{experiment_run_dir}"
 
         # Define scoped success criteria
         for workloads, application_context in self.all_applications():
-            app_context = f"{application_context.context_name}"
-            criteria_list.extend(
-                (f"{app_context}", sc) for sc in application_context.success_criteria
+            app_context = (
+                f"{application_context.context_name}@{application_context.version}"
+                if application_context.version
+                else application_context.context_name
             )
+            criteria_list.extend((app_context, sc) for sc in application_context.success_criteria)
 
             for experiments, workload_context in self.all_workloads(workloads):
                 wl_context = f"{app_context}:{workload_context.context_name}"
@@ -2997,7 +2999,7 @@ cd "{experiment_run_dir}"
             experiment_set = self.build_experiment_set(
                 die_on_validate_error=False, check_environments=False
             )
-        except ramble.error.RambleError:
+        except (Exception, SystemExit):
             return scope_map
         finally:
             self.software_environments = prev_sw_envs
@@ -3005,7 +3007,7 @@ cd "{experiment_run_dir}"
             experiment_set.chained_experiments.values()
         )
         for app_inst in all_insts:
-            app_scope = app_inst.variables[app_inst.keywords.application_name]
+            app_scope = app_inst.variables[app_inst.keywords.application_spec]
             wl_name = app_inst.variables[app_inst.keywords.workload_template_name]
             exp_name = app_inst.variables[app_inst.keywords.experiment_template_name]
             wl_scope = f"{app_scope}:{wl_name}"
@@ -3044,7 +3046,7 @@ cd "{experiment_run_dir}"
                     logger.all_msg("")
                 logger.all_msg(f"Success criteria scope: {scope}")
                 prev_scope = scope
-            name = entry["name"]
+            name = entry.get("name", "")
             mode_str = ""
             if "mode" in entry and entry["mode"] is not None:
                 mode_str = f" -- Mode: {entry['mode']}"
@@ -3132,7 +3134,9 @@ cd "{experiment_run_dir}"
 
             to_remove.append(criteria_list[remove_index])
 
-        if scope_pattern is not None:
+        if given_patterns:
+            if scope_pattern is None:
+                scope_pattern = "*"
             if name_pattern is None:
                 name_pattern = "*"
             if mode_pattern is None:
@@ -3142,7 +3146,7 @@ cd "{experiment_run_dir}"
                 scope = sc_tup[0]
                 sc_conf = sc_tup[1]
                 if fnmatch.fnmatch(scope, scope_pattern):
-                    if fnmatch.fnmatch(sc_conf["name"], name_pattern):
+                    if fnmatch.fnmatch(sc_conf.get("name", ""), name_pattern):
                         sc_mode = sc_conf.get("mode")
                         if mode_pattern == "*" or (
                             sc_mode is not None and fnmatch.fnmatch(sc_mode, mode_pattern)
@@ -3168,8 +3172,8 @@ cd "{experiment_run_dir}"
                 if not base_section[namespace.success]:
                     del base_section[namespace.success]
 
-                if not dry_run:
-                    self.write_config(CONFIG_SECTION)
+        if removed > 0 and not dry_run:
+            self.write_config(CONFIG_SECTION)
 
         return removed
 
@@ -3191,8 +3195,7 @@ cd "{experiment_run_dir}"
 
         Args:
             name: Name of the success criteria to add.
-            mode: Mode of the success criteria ('string', 'fom_comparison',
-                  or 'application_function').
+            mode: Mode of the success criteria ('string' or 'fom_comparison').
             scope: Scope to add the success criteria within. Defaults to 'workspace'.
             match: Regex pattern to match for mode='string'.
             anti_match: Regex pattern that must not match for mode='string'.
@@ -3212,7 +3215,10 @@ cd "{experiment_run_dir}"
                 f"Cannot add a success criteria without a name. Given name was {name!r}."
             )
 
-        valid_modes = ramble.success_criteria.SuccessCriteria._valid_modes
+        valid_modes = [
+            ramble.success_criteria.SuccessCriteriaMode.STRING,
+            ramble.success_criteria.SuccessCriteriaMode.FOM_COMPARISON,
+        ]
         if not isinstance(mode, str) or mode not in valid_modes:
             raise RambleWorkspaceError(
                 f"Mode {mode!r} is not valid. Valid values are {valid_modes}."
@@ -3240,15 +3246,6 @@ cd "{experiment_run_dir}"
                     "Success criteria with mode='fom_comparison' requires both "
                     "'fom_name' and 'formula'."
                 )
-        elif mode == "application_function":
-            if any(
-                opt is not None
-                for opt in (match, anti_match, file, fom_name, fom_context, formula)
-            ):
-                raise RambleWorkspaceError(
-                    "Mode 'application_function' does not accept match, anti_match, file, "
-                    "fom_name, fom_context, or formula."
-                )
 
         if scope is None:
             scope = "workspace"
@@ -3261,8 +3258,9 @@ cd "{experiment_run_dir}"
                 "This workspace does not define any applications."
             )
 
+        # Check for an existing criterion with the same name in the target scope
         existing_list = base_section.get(namespace.success, [])
-        existing_idx = None
+        existing_idx: Optional[int] = None
         for idx, entry in enumerate(existing_list):
             if entry.get("name") == name:
                 existing_idx = idx
@@ -3274,7 +3272,21 @@ cd "{experiment_run_dir}"
                 "To overwrite, use '--overwrite'."
             )
 
-        sc_def = syaml.syaml_dict()
+        # Reject duplicate names in overlapping ancestor/descendant scopes
+        for existing_scope, entry in self.index_success_criteria():
+            if existing_scope != scope and entry.get("name") == name:
+                if (
+                    scope == "workspace"
+                    or existing_scope == "workspace"
+                    or scope.startswith(f"{existing_scope}:")
+                    or existing_scope.startswith(f"{scope}:")
+                ):
+                    raise RambleWorkspaceError(
+                        f"Success criteria '{name}' already exists in overlapping scope "
+                        f"'{existing_scope}'. Remove it first or choose a different name."
+                    )
+
+        sc_def = ryaml.ryaml_dict()
         sc_def["name"] = name
         sc_def["mode"] = mode
         for key, val in (
@@ -3292,7 +3304,7 @@ cd "{experiment_run_dir}"
             base_section[namespace.success][existing_idx] = sc_def
         else:
             if namespace.success not in base_section:
-                base_section[namespace.success] = syaml.syaml_list()
+                base_section[namespace.success] = ryaml.ryaml_list()
             base_section[namespace.success].append(sc_def)
 
         if not dry_run:

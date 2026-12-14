@@ -2274,8 +2274,8 @@ def workspace_manage_success_criteria_setup_parser(subparser):
         dest="mode",
         metavar="MODE",
         default=None,
-        help="mode of success criteria to manage ('string', 'fom_comparison', or "
-        "'application_function'). Can be a glob when removing.",
+        help="mode of success criteria to manage ('string' or 'fom_comparison'). "
+        "Can be a glob when removing.",
     )
 
     subparser.add_argument(
@@ -2409,12 +2409,7 @@ def workspace_manage_success_criteria(args):
             if args.dry_run:
                 ws.print_config()
 
-            if added >= 1:
-                logger.msg(f"Added {added} success criteria to workspace.")
-            else:
-                logger.msg(
-                    "No matching success criteria found. 0 success criteria added to workspace."
-                )
+            logger.msg(f"Added {added} success criteria to workspace.")
     elif args.list:
         with ws.read_transaction():
             ws.print_success_criteria()
