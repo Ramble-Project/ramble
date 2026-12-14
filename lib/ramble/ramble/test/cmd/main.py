@@ -110,7 +110,7 @@ def test_ramble_error_debug(monkeypatch, capsys):
 
 
 @pytest.mark.parametrize("flag", [["--profile"], ["--sorted-profile", "time"]])
-def test_profile_preserves_exit_code(flag, monkeypatch, capsys):
+def test_profile_preserves_exit_code(flag, monkeypatch):
     monkeypatch.setattr(ramble.main, "_invoke_command", lambda *args, **kwargs: 2)
     ret = ramble.main.main(argv=flag + ["workspace", "list"])
     assert ret == 2
