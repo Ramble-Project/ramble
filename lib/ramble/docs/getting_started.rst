@@ -86,10 +86,10 @@ This can be done with:
 
 By default, this will checkout the ``develop`` branch, which is the most
 up-to-date version of Ramble. Several tags, as well as the ``main`` branch
-(which contains the latest tag) can provide a more stable exeperience.
+(which contains the latest tag) can provide a more stable experience.
 
 The second approach is to download one of the releases from
-`Ramble's releases page <https://github.com/Ramble-Project/ramble/releases>`_
+`Ramble's releases page <https://github.com/Ramble-Project/ramble/releases>`_.
 
 Once Ramble is available on your system, its python dependencies can be
 installed using the ``requirements.txt`` file included in the root of Ramble's
@@ -273,9 +273,9 @@ For help with sub-commands, the ``-h`` flag can be used:
 Debugging Ramble
 ^^^^^^^^^^^^^^^^
 
-When an issue occurs while running Ramble, it can be useful to get additionally
+When an issue occurs while running Ramble, it can be useful to get additional
 debugging information. To enable the debugging mode in Ramble, you can use the
-`-d` global option, as follows:
+``-d`` global option, as follows:
 
 .. code-block:: console
 
@@ -354,7 +354,7 @@ execution directories.
 Workspaces fall into one of two categories:
 
 Named Workspaces (created with ``ramble workspace create <name>``) are located
-in ``$ramble/var/workspaces/<workspace_name>``. These workspaces can be managed
+in ``$ramble/var/ramble/workspaces/<workspace_name>``. These workspaces can be managed
 with other ramble commands directly (e.g. ``ramble workspace remove <name>``).
 
 Anonymous Workspaces (created with ``ramble workspace create -d <path>``) are
@@ -420,7 +420,7 @@ The ``ramble.yaml`` file contains the configuration of the workspace. Any file
 placed in this ``configs`` directory with the extension ``.tpl`` will generate
 a "rendered" version within every experiment directory.
 
-These files can be edited with your favorite editor, or though the command:
+These files can be edited with your favorite editor, or through the command:
 
 .. code-block:: console
 
@@ -445,13 +445,13 @@ Concretizing A Workspace
 
 After configuring a workspace with applications, workloads, and experiments,
 Ramble can be used to inject default software configurations for the requested
-experiments. To do this, you can use the:
+experiments. To do this, you can use:
 
 .. code-block:: console
 
     $ ramble workspace concretize
 
-This will fill out the ``spack`` dictionary within the ``ramble.yaml`` file
+This will fill out the ``software`` dictionary within the ``ramble.yaml`` file
 with defaults. The defaults can be configured however you want before
 installing the actual software.
 
@@ -504,7 +504,7 @@ Archiving A Workspace
 
 Ramble can create an archive of a workspace. This is a self contained copy of various important aspects of the workspace, including:
  - All files in the ``configs`` directory
- - Rendered templates in the experiments directories
+ - Rendered templates in the experiment directories
  - Files that would have figures of merit extracted
  - Auxiliary files that an application lists for archival
  - All generated spack.yaml files
