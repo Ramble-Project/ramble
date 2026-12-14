@@ -6,6 +6,7 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
+import ramble.util.platform
 from ramble.main import RambleCommand
 
 debug = RambleCommand("debug")
@@ -16,4 +17,4 @@ def test_debug_report():
 
     assert "* **Ramble:**" in output
     assert "* **Python:**" in output
-    assert "* **Platform:**" in output
+    assert f"* **Platform:** {ramble.util.platform.host_architecture()}" in output
