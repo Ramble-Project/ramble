@@ -2,13 +2,17 @@ Intellectual Property Notice
 ------------------------------
 
 Ramble is licensed under the Apache License, Version 2.0 (LICENSE-APACHE
-or http://www.apache.org/licenses/LICENSE-2.0) or the MIT license,
-(LICENSE-MIT or http://opensource.org/licenses/MIT), at your option.
+or https://www.apache.org/licenses/LICENSE-2.0) or the MIT license
+(LICENSE-MIT or https://opensource.org/licenses/MIT), at your option.
 
 Copyrights and patents in the Ramble project are retained by contributors.
 No copyright assignment is required to contribute to Ramble.
 
-Ramble is derived from spack at https://github.com/spack/spack
+Portions of Ramble are derived from Spack (https://github.com/spack/spack):
+
+    Copyright 2013-2026 Lawrence Livermore National Security, LLC and other
+    Spack Project Developers.
+    SPDX-License-Identifier: (Apache-2.0 OR MIT)
 
 Spack was originally distributed under the LGPL-2.1 license. Consent from
 contributors to relicense to Apache-2.0/MIT is documented at

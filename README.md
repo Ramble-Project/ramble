@@ -175,6 +175,6 @@ License
 This software is distributed under the terms of both the MIT license and the
 Apache License (Version 2.0).
 
-See LICENSE for details.
+See [LICENSE-APACHE](LICENSE-APACHE), [LICENSE-MIT](LICENSE-MIT), and [COPYRIGHT](COPYRIGHT) for details.
 
 SPDX-License-Identifier: (Apache-2.0 OR MIT)
