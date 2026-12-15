@@ -48,9 +48,7 @@ def perform_cleanup(args):
         try:
             with os.scandir(directory) as entries:
                 paths_to_delete.extend(
-                    entry.path
-                    for entry in entries
-                    if matches_whole_path(regex, entry.path)
+                    entry.path for entry in entries if matches_whole_path(regex, entry.path)
                 )
         except Exception as e:
             print(f"Error scanning directory {directory}: {e}", file=sys.stderr)

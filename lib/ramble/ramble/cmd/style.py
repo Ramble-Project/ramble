@@ -456,7 +456,7 @@ def run_flake8(flake8_cmd, file_list, args):
                         "--format",
                         "pylint",
                         f"--config={f_name}",
-                        *(extra_flake8_args + ["."]),
+                        *(extra_flake8_args + files),
                         fail_on_error=False,
                         output=str,
                         error=str,

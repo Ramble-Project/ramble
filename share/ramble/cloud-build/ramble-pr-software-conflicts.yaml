@@ -52,7 +52,7 @@ steps:
         fi
 
         exit $$error
-    id: ramble-style-tests
+    id: ramble-software-conflicts
     entrypoint: /bin/bash
 substitutions:
   _SPACK_REF: v0.23.1

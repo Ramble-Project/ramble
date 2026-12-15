@@ -16,7 +16,7 @@ ignore = E203,W503,W504
 max-line-length = 99
 
 # exclude things we usually do not want linting for.
-# These still get linted when passed explicitly, as when spack flake8 passes
+# These still get linted when passed explicitly, as when ramble style passes
 # them on the command line.
 exclude =
   .git

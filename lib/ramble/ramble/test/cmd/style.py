@@ -342,3 +342,24 @@ def test_style_mypy_repo_file(tmpdir):
     assert style_cmd.returncode != 0
     assert "var/ramble/repos/builtin/applications/my-app/application.py" in out
     assert "[attr-defined]" in out
+
+
+def test_style_checks_share_ramble_scripts(tmpdir):
+    _require_tools("black", "flake8")
+    tmpdir.join("pyproject.toml").write("[tool.black]\n")
+    bin_dir = tmpdir.join("bin")
+    bin_dir.ensure(dir=True)
+    bin_dir.join("ramble").write("#!/bin/sh\n")
+
+    scripts_dir = tmpdir.join("share", "ramble", "scripts")
+    scripts_dir.ensure(dir=True)
+    bad_script = scripts_dir.join("sample_script.py")
+    bad_script.write("import os\nx=1+2\n")
+
+    out = style_cmd("--root", str(tmpdir), "-a", "-t", "flake8", fail_on_error=False)
+    assert style_cmd.returncode != 0
+    assert "sample_script.py" in out
+
+    out = style_cmd("--root", str(tmpdir), "-a", "-t", "black", fail_on_error=False)
+    assert style_cmd.returncode != 0
+    assert "sample_script.py" in out
