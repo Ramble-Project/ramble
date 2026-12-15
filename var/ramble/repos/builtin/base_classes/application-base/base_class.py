@@ -3122,13 +3122,13 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
 
                 # Skip inputs that are already staged on disk
                 fetcher = input_conf["fetcher"]
-                if workspace.check_input_cache(
-                    input_path,
-                    url=fetcher.url,
-                    digest=fetcher.digest,
-                    expand=input_conf["expand"],
-                    extension=input_conf["extension"],
-                ):
+                input_metadata = {
+                    "url": fetcher.url,
+                    "digest": fetcher.digest,
+                    "expand": bool(input_conf["expand"]),
+                    "extension": input_conf["extension"],
+                }
+                if workspace.input_cache.check(input_path, input_metadata):
                     workspace.add_to_cache(input_tuple)
                     continue
 
@@ -3168,13 +3168,8 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
                                 if input_conf["expand"]
                                 else stage.archive_file
                             )
-                            workspace.update_input_cache(
-                                input_path,
-                                target_path=target_path,
-                                url=fetcher.url,
-                                digest=fetcher.digest,
-                                expand=input_conf["expand"],
-                                extension=input_conf["extension"],
+                            workspace.input_cache.update(
+                                input_path, target_path, input_metadata
                             )
 
                         except ramble.fetch_strategy.FetchError as e:

@@ -77,11 +77,11 @@ ramble:
 
     # 1. --dry-run does not create cache file on disk
     workspace("setup", "--phases", "get_inputs", "--dry-run", global_args=global_args)
-    assert not os.path.exists(ws.input_cache_path)
+    assert not os.path.exists(ws.input_cache.path)
 
     # 2. First setup stages both inputs and persists ramble_input_cache.json
     workspace("setup", "--phases", "get_inputs", global_args=global_args)
-    assert os.path.isfile(ws.input_cache_path)
+    assert os.path.isfile(ws.input_cache.path)
     staged_data = os.path.join(ws.input_dir, "hostname", "cached_wl", "deck", "data.txt")
     staged_raw = os.path.join(ws.input_dir, "hostname", "cached_wl", "raw", "raw_deck.tar.gz")
     assert os.path.isfile(staged_data)
