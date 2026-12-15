@@ -63,6 +63,9 @@ def test_local_file_path():
         ("https://example.com/a/b/", ("c/d",), False, "https://example.com/a/b/c/d"),
         ("https://example.com/a/b", ("c/d",), True, "https://example.com/a/c/d"),
         ("s3://bucket/prefix", ("sub", "file.txt"), False, "s3://bucket/prefix/sub/file.txt"),
+        ("s3://bucket/a/b", ("../c",), True, "s3://bucket/c"),
+        ("s3://bucket/a/b", ("https://other.com/x",), False, "https://other.com/x"),
+        ("s3://bucket/a/b", ("s3://other/x/../y",), False, "s3://other/x/../y"),
         ("gs://bucket/prefix", ("index.json",), False, "gs://bucket/prefix/index.json"),
         ("oci://registry/repo", ("tag",), False, "oci://registry/repo/tag"),
         (

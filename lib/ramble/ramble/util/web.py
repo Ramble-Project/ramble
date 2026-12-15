@@ -335,8 +335,8 @@ def remove_url(url, recursive=False):
 
     elif url.scheme == "gs":
         if recursive:
-            bucket = gcs_util.GCSBucket(url)
-            bucket.destroy(recursive=recursive)
+            gcs_bucket = gcs_util.GCSBucket(url)
+            gcs_bucket.destroy(recursive=recursive)
         else:
             blob = gcs_util.GCSBlob(url)
             blob.delete_blob()

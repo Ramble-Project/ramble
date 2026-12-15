@@ -23,6 +23,8 @@ from ramble.util.path import (
 
 is_windows = sys.platform == "win32"
 
+_CUSTOM_HTTP_LIKE_SCHEMES = frozenset({"s3", "gs", "oci"})
+
 
 def local_file_path(url: Union[str, urllib.parse.ParseResult]) -> Optional[str]:
     """Get a local file path from a url.
@@ -86,7 +88,7 @@ def parse(
             path = re.sub(r"[\\]*" + drive_ltr, "", path)
             netloc = "/" + drive_ltr.strip("\\")
 
-    if sys.platform == "win32":
+    if is_windows:
         path = convert_to_posix_path(path)
 
     return urllib.parse.ParseResult(
@@ -120,21 +122,26 @@ def join(base: str, *components: str, resolve_href: bool = False, **kwargs: Any)
     literal path components and appended to components[0] separated by slashes."""
     # Ensure a trailing slash in the path component of the base URL to get os.path.join-like
     # behavior instead of web browser behavior.
-    if not resolve_href:
-        parsed = urllib.parse.urlparse(base)
-        if not parsed.path.endswith("/"):
-            base = parsed._replace(path=f"{parsed.path}/").geturl()
-    uses_netloc = urllib.parse.uses_netloc
-    uses_relative = urllib.parse.uses_relative
-    try:
-        # NOTE: we temporarily modify urllib internals so s3 and gs schemes are treated like http.
-        # This is non-portable, and may be forward incompatible with future cpython versions.
-        urllib.parse.uses_netloc = [*uses_netloc, "s3", "gs", "oci"]  # type: ignore[misc]
-        urllib.parse.uses_relative = [*uses_relative, "s3", "gs", "oci"]  # type: ignore[misc]
-        return urllib.parse.urljoin(base, "/".join(components), **kwargs)
-    finally:
-        urllib.parse.uses_netloc = uses_netloc  # type: ignore[misc]
-        urllib.parse.uses_relative = uses_relative  # type: ignore[misc]
+    parsed = urllib.parse.urlparse(base)
+    if not resolve_href and not parsed.path.endswith("/"):
+        parsed = parsed._replace(path=f"{parsed.path}/")
+        base = parsed.geturl()
+
+    rel = "/".join(components)
+    if parsed.scheme in _CUSTOM_HTTP_LIKE_SCHEMES:
+        rel_parsed = urllib.parse.urlparse(rel)
+        if rel_parsed.scheme and rel_parsed.scheme != parsed.scheme:
+            return urllib.parse.urljoin(base, rel, **kwargs)
+        http_base = "http:" + base[len(parsed.scheme) + 1 :]
+        http_rel = (
+            "http:" + rel[len(rel_parsed.scheme) + 1 :]
+            if rel_parsed.scheme == parsed.scheme
+            else rel
+        )
+        joined = urllib.parse.urljoin(http_base, http_rel, **kwargs)
+        return f"{parsed.scheme}:{joined[len('http:'):]}"
+
+    return urllib.parse.urljoin(base, rel, **kwargs)
 
 
 git_re = (
@@ -261,10 +268,11 @@ def split_url_extension(path: str) -> Tuple[str, str, str]:
         prefix = comp.strip_extension(prefix)
     else:
         prefix, suf = strip_query_and_fragment(prefix)
-        found_ext = comp.extension(prefix)
-        prefix = comp.strip_extension(prefix)
         suffix = suf + suffix
-        ext = found_ext if found_ext is not None else ""
+        found_ext = comp.extension(prefix)
+        if found_ext is not None:
+            ext = found_ext
+            prefix = comp.strip_extension(prefix)
 
     return prefix, ext, suffix
 
