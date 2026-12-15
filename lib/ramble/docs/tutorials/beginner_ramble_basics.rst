@@ -59,13 +59,14 @@ Any command or subcommand accepts ``--help`` (or ``-h``) to display detailed usa
 Core Object Types in Ramble
 ===========================
 
-Ramble is built around modular, reusable object definitions stored in repositories. The four primary object types you will interact with when designing experiments are:
+Ramble is built around modular, reusable object definitions stored in repositories. The primary object types you will interact with when designing experiments are:
 
 * **Applications** (``applications``): Define the building blocks for experiments. This includes workloads, input files, executables, common workload variables, figures of merit, success criteria and software stack information.
 * **Package Managers** (``package_managers``): Define interfaces to tools that build or load software stacks for experiments (such as ``spack``, ``eessi``, or ``pip``).
 * **Workflow Managers** (``workflow_managers``): Define interfaces to job schedulers and execution environments (such as ``slurm``, ``gke``, or ``google-batch``).
 * **Modifiers** (``modifiers``): Define reusable layers that can be applied to experiments to alter their behavior—such as wrapping executables in profilers (e.g., ``intel-aps``, ``nsys``), collecting system information (e.g., ``lscpu``), or injecting environment settings.
-* **Platforms** (``platforms``): Define Attributes of a particular compute node within a system. This typically includes hardware focused attributes, such as the amount of memory per node, the number of cores on a node, or any accelerator configuration on the node.
+* **Utilities** (``utilities``): Define external tools or dependencies (such as ``spack`` or ``pdsh``) that experiments rely on and that Ramble can locate or bootstrap automatically.
+* **Platforms** (``platforms``): Define attributes of a particular compute node within a system. This typically includes hardware focused attributes, such as the amount of memory per node, the number of cores on a node, or any accelerator configuration on the node.
 * **Systems** (``systems``): Define attributes of an underlying cluster. This includes setting default values for the ``package_manager`` or ``workflow_manager``, applying common ``modifiers``, defining the allowed ``platforms``, and registering common software definitions. Think of these as definitions of the whole cluster.
 
 By default, Ramble's query commands (``ramble list``, ``ramble attributes``, and ``ramble info``) operate on ``applications``, but all of them accept a ``--type`` flag (or object-type flag) so you can inspect any object type in the exact same way.

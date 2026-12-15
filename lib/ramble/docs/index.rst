@@ -21,8 +21,7 @@ Design proposals and architecture documents can be found in the
 
 Ramble is a member project of the
 `High Performance Software Foundation (HPSF) <https://hpsf.io/>`_, a directed
-fund of the `Linux Foundation <https://www.linuxfoundation.org/>`_. For
-questions, interactive discussions, and community support, join the
+fund of the `Linux Foundation <https://www.linuxfoundation.org/>`_.
 
 
 

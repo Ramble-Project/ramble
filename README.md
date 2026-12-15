@@ -71,7 +71,7 @@ configured if they will be used as part of the experiments Ramble creates.
 Although package manager support is not required to use Ramble, some
 experiments are more easily accomplished by allowing Ramble to drive the
 package manager execution. To allow this, package managers generally need to be
-installed indepednently from Ramble. For more information on this, see
+installed independently from Ramble. For more information on this, see
 [Ramble's supported package managers](https://ramble.readthedocs.io/en/latest/package_managers.html).
 
 Documentation

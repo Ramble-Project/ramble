@@ -120,7 +120,7 @@ The :ref:`software configuration section <software-config>` is used to
 determine what packages to install within the resulting environment.
 
 When using the Spack package manager, workspaces can also use the
-``push-to-cache`` and ``mirror`` pipelines to cache compiled binaies, and
+``push-to-cache`` and ``mirror`` pipelines to cache compiled binaries, and
 mirror software source.
 
 The use of this package manager requires an external installation of Spack. For
@@ -143,7 +143,7 @@ The :ref:`software configuration section <software-config>` is used to
 determine what packages to install within the resulting environment.
 
 When using the Spack package manager, workspaces can also use the
-``push-to-cache`` and ``mirror`` pipelines to cache compiled binaies, and
+``push-to-cache`` and ``mirror`` pipelines to cache compiled binaries, and
 mirror software source.
 
 The use of this package manager requires an external installation of Spack. For
