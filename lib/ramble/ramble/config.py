@@ -1180,32 +1180,68 @@ def get_valid_type(path):
     raise ConfigError(f"Cannot determine valid type for path '{path}'.")
 
 
-_CONTEXT_CONTAINERS = frozenset({"applications", "workloads", "experiments"})
-
-
 def _should_override_list(path):
     """Return True if a list at ``path`` should override rather than merge.
 
-    Lists under ``variables``, ``zips``, ``matrix``, and ``matrices`` represent
-    experiment values or sweep definitions (such as parallel zip vectors) rather
-    than search paths or additive collections. Higher-precedence scopes replace
-    them cleanly without prepending or deduplicating.
+    Matches exact Ramble schema paths where lists represent experiment values
+    or sweep definitions (``variables``, ``zips``, ``matrix``, and
+    ``matrices``) rather than search paths or additive collections. Higher-
+    precedence scopes replace them cleanly without prepending or deduplicating.
     """
-    if not path:
+    n = len(path)
+    if n < 2:
         return False
 
-    if path[-1] in ("matrix", "matrices"):
-        if len(path) < 2 or path[-2] not in _CONTEXT_CONTAINERS:
-            return True
+    # Global config variables: config.variables.<var>[...]
+    if n >= 3 and path[0] == "config" and path[1] == "variables":
+        return True
 
-    if len(path) >= 2 and path[-2] == "zips":
-        if len(path) < 3 or path[-3] not in _CONTEXT_CONTAINERS:
-            return True
+    # Consume optional context prefix chain in strict schema order:
+    # applications/<name> -> workloads/<name> -> experiments/<name>
+    idx = 0
+    depth = 0
+    if idx + 1 < n and path[idx] == "applications":
+        idx += 2
+        depth = 1
+        if idx + 1 < n and path[idx] == "workloads":
+            idx += 2
+            depth = 2
+            if idx + 1 < n and path[idx] == "experiments":
+                idx += 2
+                depth = 3
 
-    for idx, part in enumerate(path[:-1]):
-        if part == "variables":
-            if idx == 0 or path[idx - 1] not in _CONTEXT_CONTAINERS:
-                return True
+    rem_len = n - idx
+    if rem_len == 0:
+        return False
+
+    first = path[idx]
+
+    # internals.custom_executables.<exe>.variables.<var>[...] at any context depth
+    if (
+        rem_len >= 5
+        and first == "internals"
+        and path[idx + 1] == "custom_executables"
+        and path[idx + 3] == "variables"
+    ):
+        return True
+
+    # Experiment-level exclude block: exclude.{variables,zips,matrix,matrices}
+    if depth == 3 and first == "exclude" and rem_len >= 2:
+        idx += 1
+        rem_len -= 1
+        first = path[idx]
+
+    # variables.<var>[...] (including lists nested inside dict variables)
+    if rem_len >= 2 and first == "variables":
+        return True
+
+    # zips.<zip_name>
+    if rem_len == 2 and first == "zips":
+        return True
+
+    # Experiment-level matrix / matrices
+    if depth == 3 and rem_len == 1 and first in ("matrix", "matrices"):
+        return True
 
     return False
 

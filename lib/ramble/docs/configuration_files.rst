@@ -132,20 +132,29 @@ precedence using the following rules:
 
 * **Scalars and mismatched types**: The higher-precedence scope replaces the
   lower-precedence value.
-* **Dictionaries**: Merged recursively key-by-key, with higher-precedence keys
-  overriding lower-precedence keys. This includes dictionary variables defined
-  under ``variables:`` (allowing a single field of a dictionary variable to be
-  overridden without re-specifying the entire dictionary). Named
-  ``filter_groups`` entries are an exception and replace lower-precedence
-  definitions wholesale.
+* **Dictionaries**: Merged recursively key-by-key across configuration scopes
+  at the same context level, with higher-precedence keys overriding
+  lower-precedence keys. This includes dictionary variables defined under
+  ``variables:`` (allowing a single field of a dictionary variable to be
+  overridden without re-specifying the entire dictionary). Note that across
+  different experiment contexts (``workspace``, ``application``, ``workload``,
+  ``experiment``), dictionary variables replace wholesale rather than merging
+  keys. Named ``filter_groups`` entries also replace lower-precedence
+  definitions wholesale across scopes.
 * **Lists under variables, zips, matrix, and matrices**:
-  Higher-precedence lists **replace** lower-precedence lists by default. This
-  ensures vector variables and positional ``zips`` (which may contain
-  intentional duplicate entries) are never altered by list merging or
-  deduplication.
+  Higher-precedence lists **replace** lower-precedence lists by default (as
+  does ``config:analyze_formats``). This applies to ``variables`` (including
+  lists nested inside dictionary variables, ``config:variables``,
+  ``internals:custom_executables:<exe>:variables``, and experiment ``exclude``
+  blocks), ``zips``, ``matrix``, and ``matrices``. It ensures vector variables
+  and positional ``zips`` (which may contain intentional duplicate entries) are
+  never altered by list merging or deduplication. Running ``ramble config add``
+  against an existing list variable (for example,
+  ``ramble config add variables:n_nodes:8``) also replaces the list instead of
+  prepending, matching scope merging.
 * **Lists in search-path and additive sections**: Lists in sections such as
-  ``repos`` (and ``*_repos``), ``config:workspace_dirs``, ``include``,
-  ``modifiers``, ``success_criteria``, ``tables``, ``tags``,
+  ``repos`` (and ``*_repos``), ``config:workspace_dirs``, ``modifiers``,
+  ``success_criteria``, ``tables``, ``tags``,
   ``software:environments:<env>:packages``, and ``env_vars``
   (``prepend``/``append``/``unset``) are **prepended and deduplicated**, placing
   higher-precedence entries first.
@@ -153,8 +162,9 @@ precedence using the following rules:
 Double-Colon Override Syntax (``::``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Any unquoted YAML dictionary key can be suffixed with ``::`` instead of ``:``
-to force a complete override instead of merging:
+Any unquoted YAML dictionary key that does not contain ``@`` (so versioned keys
+such as ``gromacs@2024::`` are not treated as overrides) can be suffixed with
+``::`` instead of ``:`` to force a complete override instead of merging:
 
 * **Within configuration scopes**: Suffixing a dictionary or list key with
   ``::`` replaces the entire lower-precedence value instead of merging into it
@@ -162,16 +172,23 @@ to force a complete override instead of merging:
   or a ``software`` entry).
 * **Across experiment contexts**: Ramble evaluates configuration scopes first
   (per section) and experiment contexts second (``workspace`` < ``application``
-  < ``workload`` < ``experiment`` < ``required``). Without ``::``, a narrower
-  context defined in an included file (such as
-  ``applications: <app>: variables:``) takes precedence over a broader context
-  in ``ramble.yaml`` (such as top-level ``ramble: variables:``), and Ramble
-  emits a warning when a definition written directly in ``ramble.yaml`` is
-  shadowed by an included file in a narrower context. Suffixing a key under
-  ``variables``, ``variants``, or ``zips`` with ``::`` pins that definition so
-  non-override definitions in narrower contexts cannot overwrite it (unless a
-  narrower context also uses ``::``; ``required`` context values always take
-  highest precedence).
+  < ``workload`` < ``experiment``). Without ``::``, a narrower context defined
+  in an included file (such as ``applications: <app>: variables:``) takes
+  precedence over a broader context in ``ramble.yaml`` (such as top-level
+  ``ramble: variables:``). Ramble emits a warning when a definition written
+  directly in ``configs/ramble.yaml`` is shadowed by a lower-precedence
+  external file in a narrower context (unless ``ramble.yaml`` overrides it
+  again in an even narrower context). Suffixing a key under ``variables``,
+  ``variants``, or ``zips`` with ``::`` pins that definition so non-override
+  definitions in narrower contexts from **equal or lower** configuration scopes
+  cannot overwrite it. A ``::`` key from a lower scope does not block a
+  narrower-context definition from a strictly higher scope (for example, an
+  included ``variables: { foo:: inc }`` will not block ``ramble.yaml``'s
+  ``applications.<app>.variables.foo``), and a narrower context that also uses
+  ``::`` overrides a broader ``::``. Note that because ``::`` serves both
+  roles, writing ``my_dict:: { ... }`` at the workspace level to avoid
+  dict-merging an included dictionary also pins ``my_dict`` against non-``::``
+  definitions in narrower contexts from equal or lower scopes.
 
 .. code-block:: yaml
 

@@ -922,7 +922,9 @@ entries at the same context level:
   precedence over top-level ``ramble: variables:`` or ``ramble: variants:`` in
   ``ramble.yaml`` (and Ramble emits a warning pointing to both files). To
   override it from ``ramble.yaml``, either define the override in the matching
-  context or use the ``::`` override suffix:
+  context or use the ``::`` override suffix on the workspace-level key (if the
+  included narrower context itself uses ``::``, override it in the matching
+  context in ``ramble.yaml`` instead):
 
 .. code-block:: yaml
 

@@ -262,8 +262,10 @@ class OrderedLineDumper(RoundTripRepresenter):
         return super().represent_bool(bool(data))
 
     def represent_str(self, data: Any) -> Any:
-        if hasattr(data, "override") and data.override:
-            data = data + ":"
+        if getattr(data, "override", False):
+            val = ryaml_str(str(data) + ":")
+            val.override = True
+            return self.represent_scalar("tag:yaml.org,2002:str", val, style=None)
         if len(data.splitlines()) > 1:
             return super().represent_scalar("tag:yaml.org,2002:str", data, style="|")
         return super().represent_str(data)
@@ -310,6 +312,8 @@ def _dump_yaml(
     y = yaml.YAML(typ="rt")
     if representer is not None:
         y.Representer = representer
+        if emitter is None and issubclass(representer, OrderedLineDumper):
+            emitter = OrderedLineEmitter
     if emitter is not None:
         y.Emitter = emitter
     if default_flow_style is not None:
@@ -374,7 +378,10 @@ class LineAnnotationRepresenter(OrderedLineDumper):
         if data is None:
             result.value = ryaml_str("null")
         elif isinstance(result.value, str):
+            is_override = bool(getattr(result.value, "override", False))
             result.value = ryaml_str(result.value)
+            if is_override:
+                result.value.override = True
         if markable(result.value):
             mark(result.value, data)
         return result
@@ -383,7 +390,43 @@ class LineAnnotationRepresenter(OrderedLineDumper):
 _BaseEmitter: Any = getattr(yaml.emitter, "RoundTripEmitter", yaml.emitter.Emitter)
 
 
-class LineAnnotationEmitter(_BaseEmitter):
+class OrderedLineEmitter(_BaseEmitter):
+    """Emitter that keeps YAML-safe ``::`` override mapping keys unquoted.
+
+    Without this, ``ruamel.yaml`` wraps keys ending in ``:`` in single quotes
+    (e.g. ``'foo:':``), which causes ``OrderedLineLoader.construct_yaml_str``
+    to treat them as literal keys rather than overrides on reload.
+    """
+
+    def choose_scalar_style(self) -> Any:
+        value = self.event.value
+        if (
+            self.simple_key_context
+            and getattr(self, "mapping_context", False)
+            and isinstance(value, str)
+            and getattr(value, "override", False)
+            and value.endswith(":")
+            and "@" not in value
+            and not self.canonical
+        ):
+            base = value[:-1]
+            if base:
+                base_analysis = self.analyze_scalar(base)
+                if (
+                    not base_analysis.empty
+                    and not base_analysis.multiline
+                    and (
+                        (self.flow_level and base_analysis.allow_flow_plain)
+                        or (not self.flow_level and base_analysis.allow_block_plain)
+                    )
+                ):
+                    if getattr(self, "analysis", None) is None:
+                        self.analysis = self.analyze_scalar(value)
+                    return ""
+        return super().choose_scalar_style()
+
+
+class LineAnnotationEmitter(OrderedLineEmitter):
     """Emitter that generates per-line annotations.
 
     Annotations are stored in the ``_annotations`` global. After one

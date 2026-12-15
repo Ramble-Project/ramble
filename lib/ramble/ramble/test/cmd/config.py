@@ -400,7 +400,7 @@ def test_config_add_override_leaf(mutable_empty_config):
     output = config("get", "config")
 
     assert output == """config:
-  'template_dirs:':
+  template_dirs::
   - test2
 """
 
@@ -512,7 +512,7 @@ def test_config_add_override_leaf_from_file(mutable_empty_config, tmpdir):
     output = config("get", "config")
 
     assert output == """config:
-  'template_dirs:': [test2]
+  template_dirs:: [test2]
 """
 
 
@@ -1048,3 +1048,131 @@ modifiers:
         {"paths": {"PATH": "/low/bin"}},
     ]
     assert ramble.config.get("modifiers") == [{"name": "high_mod"}, {"name": "low_mod"}]
+
+
+@pytest.mark.parametrize(
+    "path,expected",
+    [
+        # Valid override schema paths
+        (["config", "variables", "foo"], True),
+        (["config", "variables", "nested", "items"], True),
+        (["variables", "n_nodes"], True),
+        (["zips", "partition_conf"], True),
+        (["internals", "custom_executables", "my_exec", "variables", "args"], True),
+        (
+            [
+                "applications",
+                "foo",
+                "workloads",
+                "bar",
+                "experiments",
+                "exp1",
+                "internals",
+                "custom_executables",
+                "my_exec",
+                "variables",
+                "args",
+            ],
+            True,
+        ),
+        (
+            [
+                "applications",
+                "foo",
+                "workloads",
+                "bar",
+                "experiments",
+                "exp1",
+                "exclude",
+                "variables",
+                "x",
+            ],
+            True,
+        ),
+        (
+            [
+                "applications",
+                "foo",
+                "workloads",
+                "bar",
+                "experiments",
+                "exp1",
+                "exclude",
+                "zips",
+                "z",
+            ],
+            True,
+        ),
+        (
+            [
+                "applications",
+                "foo",
+                "workloads",
+                "bar",
+                "experiments",
+                "exp1",
+                "exclude",
+                "matrix",
+            ],
+            True,
+        ),
+        (
+            [
+                "applications",
+                "foo",
+                "workloads",
+                "bar",
+                "experiments",
+                "exp1",
+                "exclude",
+                "matrices",
+            ],
+            True,
+        ),
+        (
+            [
+                "applications",
+                "applications",
+                "workloads",
+                "workloads",
+                "experiments",
+                "experiments",
+                "variables",
+                "x",
+            ],
+            True,
+        ),
+        # Non-matching paths remain prepend + deduplicate
+        ([], False),
+        (["applications", "foo"], False),
+        (["software", "environments", "variables", "packages"], False),
+        (["internals", "custom_executables", "variables", "template"], False),
+        (
+            ["applications", "foo", "workloads", "bar", "experiments", "exp1", "exclude", "where"],
+            False,
+        ),
+    ],
+)
+def test_should_override_list_exact_schema_paths(path, expected):
+    assert ramble.config._should_override_list(path) is expected
+    if expected:
+        assert ramble.config.merge_yaml([1, 2], [2, 3], path=path) == [2, 3]
+    else:
+        assert ramble.config.merge_yaml([1, 2], [2, 3], path=path) == [2, 3, 1]
+
+
+def test_config_add_replaces_existing_list_variable(
+    mutable_empty_config, make_workspace_from_config
+):
+    test_config = """\
+ramble:
+  variables:
+    n_nodes: [1, 2, 4]
+"""
+    ws, _ = make_workspace_from_config(test_config, activate=True)
+    with ws:
+        config("add", "variables:n_nodes:8")
+        assert ramble.config.get("variables:n_nodes") == [8]
+
+        config("add", "variables:n_nodes:[8, 16]")
+        assert ramble.config.get("variables:n_nodes") == [8, 16]

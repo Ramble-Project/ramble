@@ -106,7 +106,7 @@ def test_dump_and_dump_config():
     assert "flag_plain_true: true" in cfg_out
     assert "none_val: null" in cfg_out
     assert "multiline: |-\n  line1\n  line2" in cfg_out
-    assert "'section:':\n  a: 7" in cfg_out
+    assert "section::\n  a: 7" in cfg_out
 
 
 def test_dump_annotated_blame():
@@ -147,3 +147,47 @@ def test_ramble_yaml_error():
     assert isinstance(err, ramble.error.RambleError)
     assert "Failed to parse YAML" in str(err)
     assert "bad token" in str(err)
+
+
+def test_override_key_dump_round_trip():
+    src = """\
+variables:
+  pinned:: [1, 2]
+  'quoted:': 'TEST:'
+  gromacs@2024:: 1
+  plain: ok
+"""
+    stream_in = io.StringIO(src)
+    stream_in.name = "/tmp/sample/variables.yaml"
+    loaded = ryaml.load_config(stream_in)
+
+    dumped = ryaml.dump_config(loaded, default_flow_style=False)
+    assert "  pinned:: [1, 2]\n" in dumped
+    assert "'pinned:'" not in dumped
+
+    reloaded = ryaml.load_config(dumped)
+    key_flags = {str(k): bool(getattr(k, "override", False)) for k in reloaded["variables"]}
+    assert key_flags == {
+        "pinned": True,
+        "quoted:": False,
+        "gromacs@2024:": False,
+        "plain": False,
+    }
+    assert reloaded["variables"]["pinned"] == [1, 2]
+    assert reloaded["variables"]["quoted:"] == "TEST:"
+
+    # Flow mapping preserves unquoted :: override key
+    flow_loaded = ryaml.load_config("{a:: 1, b: 2}\n")
+    flow_dumped = ryaml.dump_config(flow_loaded)
+    assert "a:: 1" in flow_dumped
+    flow_reloaded = ryaml.load_config(flow_dumped)
+    assert {str(k): bool(getattr(k, "override", False)) for k in flow_reloaded} == {
+        "a": True,
+        "b": False,
+    }
+
+    # Annotated blame output also keeps :: unquoted
+    blamed = ryaml.dump_config(loaded, blame=True, default_flow_style=False)
+    assert "/tmp/sample/variables.yaml" in blamed
+    assert "pinned::" in blamed
+    assert "'pinned:'" not in blamed

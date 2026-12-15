@@ -3266,12 +3266,125 @@ ramble:
     # Pinned keys are not shadowed, so no shadowing warning should be emitted
     assert "is overridden by" not in combined_out
 
-    # Squashing preserves the override marker on keys
+    # Squashing preserves unquoted :: override markers and round-trips cleanly
     capsys.readouterr()
-    ws.squash_and_print_config(included_section=["variables", "variants"])
+    ws.squash_and_print_config(included_section=["variables", "variants", "applications"])
     squashed = capsys.readouterr().out
-    assert "'app_var:': from_ws_app" in squashed
-    assert "'workflow_manager:': user-managed" in squashed
+    assert "app_var:: from_ws_app" in squashed
+    assert "workflow_manager:: user-managed" in squashed
+
+    ramble.workspace.deactivate()
+    ws_reloaded, _ = make_workspace_from_config(squashed, name="reloaded_override", activate=True)
+    reloaded_set = ws_reloaded.build_experiment_set()
+    assert list(reloaded_set.experiments.keys()) == ["basic.test_wl.exp_from_ws_app_from_ws_exp"]
+    reloaded_inst = reloaded_set.experiments["basic.test_wl.exp_from_ws_app_from_ws_exp"]
+    assert reloaded_inst.experiment_variants().value("workflow_manager") == "user-managed"
+
+
+def test_lower_scope_double_colon_does_not_block_ramble_yaml(make_workspace_from_config, tmpdir):
+    inc_file = tmpdir.join("included.yaml")
+    inc_file.write("""\
+variables:
+  foo:: inc_ws
+applications:
+  basic:
+    variables:
+      bar: inc_app
+    workloads:
+      test_wl:
+        experiments:
+          exp_{foo}_{bar}:
+            variables:
+              n_nodes: 1
+              n_ranks: 1
+""")
+
+    test_config = f"""
+ramble:
+  include:
+  - {inc_file}
+  variables:
+    mpi_command: ''
+    batch_submit: '{{execute_experiment}}'
+    processes_per_node: 1
+    bar:: ws_pinned
+  applications:
+    basic:
+      variables:
+        foo: ws_app
+"""
+    ws, _ = make_workspace_from_config(test_config, activate=True)
+    exp_set = ws.build_experiment_set()
+    assert list(exp_set.experiments.keys()) == ["basic.test_wl.exp_ws_app_ws_pinned"]
+
+
+def test_shadowing_warning_edge_cases(make_workspace_from_config, tmpdir, capsys):
+    inc_file = tmpdir.join("included_edge.yaml")
+    inc_file.write("""\
+applications:
+  basic:
+    variables:
+      inc_pinned:: 2
+      both_pinned:: 2
+      reoverridden: 2
+    workloads:
+      test_wl:
+        experiments:
+          exp_{inc_pinned}_{both_pinned}_{reoverridden}_{sibling_var}:
+            variables:
+              n_nodes: 1
+              n_ranks: 1
+""")
+
+    test_config = f"""
+ramble:
+  include:
+  - {inc_file}
+  variables:
+    mpi_command: ''
+    batch_submit: '{{execute_experiment}}'
+    processes_per_node: 1
+    inc_pinned: [2, 4]
+    both_pinned:: [2, 4]
+    reoverridden: [2, 4]
+    sibling_var: 1
+  applications:
+    basic:
+      workloads:
+        test_wl:
+          experiments:
+            exp_{{inc_pinned}}_{{both_pinned}}_{{reoverridden}}_{{sibling_var}}:
+              variables:
+                reoverridden: 8
+"""
+    ws, _ = make_workspace_from_config(test_config)
+    sibling_apps = os.path.join(ws.config_dir, "applications.yaml")
+    with open(sibling_apps, "w", encoding="utf-8") as f:
+        f.write("""\
+applications:
+  basic:
+    variables:
+      sibling_var: 9
+""")
+
+    with ws:
+        capsys.readouterr()
+        exp_set = ws.build_experiment_set()
+        captured = capsys.readouterr()
+        combined_out = captured.out + captured.err
+
+    assert list(exp_set.experiments.keys()) == ["basic.test_wl.exp_2_2_8_9"]
+    # When included narrower context uses ::, do not advise adding :: at workspace level.
+    assert "Variable 'inc_pinned' defined in" in combined_out
+    assert "is overridden by explicit 'inc_pinned::'" in combined_out
+    assert "Override 'inc_pinned' in the application context in ramble.yaml" in combined_out
+    assert "Use 'inc_pinned::'" not in combined_out
+    # When workspace also uses ::, warn that narrower included :: won.
+    assert "Variable 'both_pinned::' defined in" in combined_out
+    assert "is overridden by explicit 'both_pinned::'" in combined_out
+    # No warning if ramble.yaml overrides again narrower or a higher sibling scope wins.
+    assert "reoverridden" not in combined_out
+    assert "sibling_var" not in combined_out
 
 
 def test_shadowed_workspace_var_warns_once_and_respects_context_precedence(
