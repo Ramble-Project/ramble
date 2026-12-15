@@ -37,6 +37,7 @@ import ramble.util.install_cache
 import ramble.util.lock as lk
 import ramble.util.path
 import ramble.util.ramble_yaml as ryaml
+import ramble.util.url as url_util
 import ramble.util.version
 import ramble.util.web as web_util
 from ramble.experiment_result import ResultKeys
@@ -48,8 +49,6 @@ from ramble.util.conversions import dict_str_to_dict, list_str_to_list, strip_qu
 from ramble.util.logger import logger
 from ramble.util.naming import NS_SEPARATOR
 from ramble.util.path import substitute_path_variables
-
-import spack.util.url as url_util
 
 # Workspace-related constants
 

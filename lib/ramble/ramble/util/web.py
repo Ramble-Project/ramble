@@ -23,12 +23,12 @@ from llnl.util.filesystem import mkdirp, rename
 import ramble
 import ramble.config
 import ramble.error
+import ramble.util.url as url_util
 from ramble.util.logger import logger
 from ramble.util.path import convert_to_posix_path
 
 import spack.util.gcs as gcs_util
 import spack.util.s3 as s3_util
-import spack.util.url as url_util
 from spack.error import SpackError
 
 #: User-Agent used in Request objects

@@ -46,6 +46,7 @@ from llnl.util.filesystem import (
 )
 
 import ramble.config
+import ramble.util.url as url_util
 import ramble.util.web as web_util
 from ramble.util import crypto
 from ramble.util.compression import decompressor_for, extension
@@ -53,7 +54,6 @@ from ramble.util.executable import CommandNotFoundError, which
 from ramble.util.logger import logger
 from ramble.util.version import Version
 
-import spack.util.url as url_util
 from spack.util import pattern
 
 _CONTENT_TYPE_RE = re.compile(r"Content-Type:[^\r\n]+", flags=re.IGNORECASE)
