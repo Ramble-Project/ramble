@@ -113,9 +113,6 @@ def simplify_object_type(type_name):
     raise UnknownObjectTypeError(type_name)
 
 
-get_object_type = simplify_object_type
-
-
 def _gen_path(repo_dirs=None, obj_type=default_type):
     """Create a RepoPath for a specific object and return it."""
     obj_type = simplify_object_type(obj_type)
@@ -1338,10 +1335,6 @@ class BadRepoError(RepoError):
 
 class UnknownEntityError(RepoError):
     """Raised when we encounter a object ramble doesn't have."""
-
-
-class IndexError(RepoError):
-    """Raised when there's an error with an index."""
 
 
 class UnknownObjectError(UnknownEntityError):

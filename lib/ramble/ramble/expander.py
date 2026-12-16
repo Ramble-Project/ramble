@@ -343,17 +343,6 @@ class ExpansionNode:
         lines.append(f'      Is root: "{self is self.root}"')
         return "\n".join(lines)
 
-    def relative_indices(self, relative_to):
-        """Compute node indices relative to another node
-
-        Args:
-            relative_to (ExpansionNode): node to shift current node's indices relative to
-
-        Returns:
-            tuple: indices of shifted match set
-        """
-        return (self.left - relative_to.left, self.right - relative_to.left)
-
     def add_children(self, children):
         """Add children to this node
 
