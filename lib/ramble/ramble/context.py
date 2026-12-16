@@ -15,6 +15,46 @@ import ramble.util.ramble_yaml as ryaml
 from ramble.namespace import namespace
 
 
+def _is_override(key):
+    """Return True if a YAML key was declared with the `::` override syntax."""
+    return bool(getattr(key, "override", False))
+
+
+def _merge_dict_with_overrides(
+    dest, source, override_keys, copy_list=False, force=False, scope_rank_fn=None
+):
+    """Merge ``source`` mapping into ``dest``, honoring ``::`` override keys.
+
+    Keys previously pinned with ``::`` are preserved unless ``source`` also
+    marks the key with ``::``, ``force`` is True, or ``scope_rank_fn`` reports
+    that the incoming key comes from a strictly higher-precedence config scope.
+    """
+    if not override_keys and not any(_is_override(k) for k in source):
+        if copy_list:
+            for key, val in source.items():
+                dest[key] = list(val)
+        else:
+            dest.update(source)
+        return
+
+    for key, val in source.items():
+        key_is_override = _is_override(key)
+        if not force and key in override_keys and not key_is_override:
+            if scope_rank_fn is None:
+                continue
+            existing_rank = scope_rank_fn(override_keys[key])
+            incoming_rank = scope_rank_fn(key)
+            if existing_rank is None or incoming_rank is None or incoming_rank <= existing_rank:
+                continue
+        if key in dest:
+            dest.pop(key)
+        dest[key] = list(val) if copy_list else val
+        if key_is_override:
+            override_keys[key] = key
+        else:
+            override_keys.pop(key, None)
+
+
 class ContextError(ramble.error.RambleError):
     """Exception raised for errors in context parsing and handling."""
 
@@ -49,12 +89,21 @@ class Context:
         self.tables = []
         self.is_template = False
         self.n_repeats = 0
+        self._override_keys = {}
+
+    def _get_override_keys(self, section_name, dest):
+        """Return (and lazily seed) the map of ``::``-pinned keys for a section."""
+        if section_name not in self._override_keys:
+            self._override_keys[section_name] = (
+                {k: k for k in dest if _is_override(k)} if dest else {}
+            )
+        return self._override_keys[section_name]
 
     @property
     def escaped_name(self):
         return color.escape_str(self.context_name)
 
-    def merge_context(self, in_context):
+    def merge_context(self, in_context, force=False, scope_rank_fn=None):
         """Merges another Context into this Context."""
 
         internal_sections = [
@@ -66,9 +115,21 @@ class Context:
         ]
 
         if in_context.variables:
-            self.variables.update(in_context.variables)
+            _merge_dict_with_overrides(
+                self.variables,
+                in_context.variables,
+                self._get_override_keys("variables", self.variables),
+                force=force,
+                scope_rank_fn=scope_rank_fn,
+            )
         if in_context.variants:
-            self.variants.update(in_context.variants)
+            _merge_dict_with_overrides(
+                self.variants,
+                in_context.variants,
+                self._get_override_keys("variants", self.variants),
+                force=force,
+                scope_rank_fn=scope_rank_fn,
+            )
         if in_context.version:
             self.version = in_context.version
         if in_context.env_variables:
@@ -110,8 +171,14 @@ class Context:
         if in_context.exclude:
             self.exclude = in_context.exclude
         if in_context.zips:
-            for zip_name, zip_def in in_context.zips.items():
-                self.zips[zip_name] = list(zip_def)
+            _merge_dict_with_overrides(
+                self.zips,
+                in_context.zips,
+                self._get_override_keys("zips", self.zips),
+                copy_list=True,
+                force=force,
+                scope_rank_fn=scope_rank_fn,
+            )
         if in_context.matrices:
             self.matrices = [list(matrix) for matrix in in_context.matrices]
         if in_context.tags:

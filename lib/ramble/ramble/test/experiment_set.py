@@ -3167,3 +3167,279 @@ def test_exclude_removes_repeat_children(workspace_name):
             "basic.test_wl.exp_2",
             "basic.test_wl.exp_2.2",
         }
+
+
+def test_included_zip_list_override_without_double_colon(make_workspace_from_config, tmpdir):
+    inc_file = tmpdir.join("included_apps.yaml")
+    inc_file.write("""\
+applications:
+  basic:
+    variables:
+      slurm_partition:
+      - h4dhighmemlssd
+      - h4dstandard
+      - c3dstandard
+      - c2dstandard
+      platform:
+      - h4d
+      - h4d
+      - c3d
+      - c2d
+    zips:
+      partition_conf:
+      - slurm_partition
+      - platform
+    workloads:
+      test_wl:
+        experiments:
+          exp_{slurm_partition}_{platform}:
+            variables:
+              n_nodes: 1
+              n_ranks: 1
+            matrix:
+            - partition_conf
+""")
+
+    test_config = f"""
+ramble:
+  include:
+  - {inc_file}
+  variables:
+    mpi_command: ''
+    batch_submit: '{{execute_experiment}}'
+    processes_per_node: 1
+  applications:
+    basic:
+      variables:
+        slurm_partition: [h4dhighmemlssd]
+        platform: [h4d]
+"""
+    ws, _ = make_workspace_from_config(test_config, activate=True)
+    exp_set = ws.build_experiment_set()
+
+    assert list(exp_set.experiments.keys()) == ["basic.test_wl.exp_h4dhighmemlssd_h4d"]
+
+
+def test_cross_context_double_colon_override_from_workspace(
+    make_workspace_from_config, tmpdir, capsys
+):
+    inc_file = tmpdir.join("included_apps.yaml")
+    inc_file.write("""\
+applications:
+  basic:
+    variants:
+      workflow_manager: slurm
+    variables:
+      app_var: from_app
+    workloads:
+      test_wl:
+        experiments:
+          exp_{app_var}_{exp_var}:
+            variables:
+              n_nodes: 1
+              n_ranks: 1
+              exp_var: from_exp
+""")
+
+    test_config = f"""
+ramble:
+  include:
+  - {inc_file}
+  variants:
+    workflow_manager:: user-managed
+  variables:
+    mpi_command: ''
+    batch_submit: '{{execute_experiment}}'
+    processes_per_node: 1
+    app_var:: from_ws_app
+    exp_var:: from_ws_exp
+"""
+    ws, _ = make_workspace_from_config(test_config, activate=True)
+    capsys.readouterr()
+    exp_set = ws.build_experiment_set()
+    captured = capsys.readouterr()
+    combined_out = captured.out + captured.err
+
+    assert list(exp_set.experiments.keys()) == ["basic.test_wl.exp_from_ws_app_from_ws_exp"]
+    app_inst = exp_set.experiments["basic.test_wl.exp_from_ws_app_from_ws_exp"]
+    assert app_inst.experiment_variants().value("workflow_manager") == "user-managed"
+    # Pinned keys are not shadowed, so no shadowing warning should be emitted
+    assert "is overridden by" not in combined_out
+
+    # Squashing preserves unquoted :: override markers and round-trips cleanly
+    capsys.readouterr()
+    ws.squash_and_print_config(included_section=["variables", "variants", "applications"])
+    squashed = capsys.readouterr().out
+    assert "app_var:: from_ws_app" in squashed
+    assert "workflow_manager:: user-managed" in squashed
+
+    ramble.workspace.deactivate()
+    ws_reloaded, _ = make_workspace_from_config(squashed, name="reloaded_override", activate=True)
+    reloaded_set = ws_reloaded.build_experiment_set()
+    assert list(reloaded_set.experiments.keys()) == ["basic.test_wl.exp_from_ws_app_from_ws_exp"]
+    reloaded_inst = reloaded_set.experiments["basic.test_wl.exp_from_ws_app_from_ws_exp"]
+    assert reloaded_inst.experiment_variants().value("workflow_manager") == "user-managed"
+
+
+def test_lower_scope_double_colon_does_not_block_ramble_yaml(make_workspace_from_config, tmpdir):
+    inc_file = tmpdir.join("included.yaml")
+    inc_file.write("""\
+variables:
+  foo:: inc_ws
+applications:
+  basic:
+    variables:
+      bar: inc_app
+    workloads:
+      test_wl:
+        experiments:
+          exp_{foo}_{bar}:
+            variables:
+              n_nodes: 1
+              n_ranks: 1
+""")
+
+    test_config = f"""
+ramble:
+  include:
+  - {inc_file}
+  variables:
+    mpi_command: ''
+    batch_submit: '{{execute_experiment}}'
+    processes_per_node: 1
+    bar:: ws_pinned
+  applications:
+    basic:
+      variables:
+        foo: ws_app
+"""
+    ws, _ = make_workspace_from_config(test_config, activate=True)
+    exp_set = ws.build_experiment_set()
+    assert list(exp_set.experiments.keys()) == ["basic.test_wl.exp_ws_app_ws_pinned"]
+
+
+def test_shadowing_warning_edge_cases(make_workspace_from_config, tmpdir, capsys):
+    inc_file = tmpdir.join("included_edge.yaml")
+    inc_file.write("""\
+applications:
+  basic:
+    variables:
+      inc_pinned:: 2
+      both_pinned:: 2
+      reoverridden: 2
+    workloads:
+      test_wl:
+        experiments:
+          exp_{inc_pinned}_{both_pinned}_{reoverridden}_{sibling_var}:
+            variables:
+              n_nodes: 1
+              n_ranks: 1
+""")
+
+    test_config = f"""
+ramble:
+  include:
+  - {inc_file}
+  variables:
+    mpi_command: ''
+    batch_submit: '{{execute_experiment}}'
+    processes_per_node: 1
+    inc_pinned: [2, 4]
+    both_pinned:: [2, 4]
+    reoverridden: [2, 4]
+    sibling_var: 1
+  applications:
+    basic:
+      workloads:
+        test_wl:
+          experiments:
+            exp_{{inc_pinned}}_{{both_pinned}}_{{reoverridden}}_{{sibling_var}}:
+              variables:
+                reoverridden: 8
+"""
+    ws, _ = make_workspace_from_config(test_config)
+    sibling_apps = os.path.join(ws.config_dir, "applications.yaml")
+    with open(sibling_apps, "w", encoding="utf-8") as f:
+        f.write("""\
+applications:
+  basic:
+    variables:
+      sibling_var: 9
+""")
+
+    with ws:
+        capsys.readouterr()
+        exp_set = ws.build_experiment_set()
+        captured = capsys.readouterr()
+        combined_out = captured.out + captured.err
+
+    assert list(exp_set.experiments.keys()) == ["basic.test_wl.exp_2_2_8_9"]
+    # When included narrower context uses ::, do not advise adding :: at workspace level.
+    assert "Variable 'inc_pinned' defined in" in combined_out
+    assert "is overridden by explicit 'inc_pinned::'" in combined_out
+    assert "Override 'inc_pinned' in the application context in ramble.yaml" in combined_out
+    assert "Use 'inc_pinned::'" not in combined_out
+    # When workspace also uses ::, warn that narrower included :: won.
+    assert "Variable 'both_pinned::' defined in" in combined_out
+    assert "is overridden by explicit 'both_pinned::'" in combined_out
+    # No warning if ramble.yaml overrides again narrower or a higher sibling scope wins.
+    assert "reoverridden" not in combined_out
+    assert "sibling_var" not in combined_out
+
+
+def test_shadowed_workspace_var_warns_once_and_respects_context_precedence(
+    make_workspace_from_config, tmpdir, capsys
+):
+    inc_file = tmpdir.join("included_imb.yaml")
+    inc_file.write("""\
+applications:
+  basic:
+    workloads:
+      test_wl:
+        experiments:
+          pingpong_{n_nodes}nodes:
+            variables:
+              n_nodes: 2
+              processes_per_node: 1
+      test_wl2:
+        experiments:
+          scale_{n_nodes}nodes:
+            variables:
+              processes_per_node: 1
+""")
+
+    test_config = f"""
+ramble:
+  include:
+  - {inc_file}
+  variables:
+    mpi_command: ''
+    batch_submit: '{{execute_experiment}}'
+    processes_per_node: 1
+    n_nodes: [2, 4, 8]
+    same_file_var: ws_val
+  applications:
+    basic:
+      variables:
+        same_file_var: app_val
+"""
+    ws, _ = make_workspace_from_config(test_config, activate=True)
+    capsys.readouterr()
+    exp_set = ws.build_experiment_set()
+    captured = capsys.readouterr()
+    combined_out = captured.out + captured.err
+
+    # PingPong workload stays pinned at 2 nodes; scaling workload runs [2, 4, 8].
+    assert set(exp_set.experiments.keys()) == {
+        "basic.test_wl.pingpong_2nodes",
+        "basic.test_wl2.scale_2nodes",
+        "basic.test_wl2.scale_4nodes",
+        "basic.test_wl2.scale_8nodes",
+    }
+
+    # Actionable warning emitted once for n_nodes shadowed by included experiment,
+    # and NOT emitted for same_file_var (overridden in ramble.yaml itself).
+    assert combined_out.count("Variable 'n_nodes' defined in") == 1
+    assert "experiment context" in combined_out
+    assert "n_nodes::" in combined_out
+    assert "same_file_var" not in combined_out

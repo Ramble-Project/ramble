@@ -1178,6 +1178,72 @@ def get_valid_type(path):
     raise ConfigError(f"Cannot determine valid type for path '{path}'.")
 
 
+def _should_override_list(path):
+    """Return True if a list at ``path`` should override rather than merge.
+
+    Matches exact Ramble schema paths where lists represent experiment values
+    or sweep definitions (``variables``, ``zips``, ``matrix``, and
+    ``matrices``) rather than search paths or additive collections. Higher-
+    precedence scopes replace them cleanly without prepending or deduplicating.
+    """
+    n = len(path)
+    if n < 2:
+        return False
+
+    # Global config variables: config.variables.<var>[...]
+    if n >= 3 and path[0] == "config" and path[1] == "variables":
+        return True
+
+    # Consume optional context prefix chain in strict schema order:
+    # applications/<name> -> workloads/<name> -> experiments/<name>
+    idx = 0
+    depth = 0
+    if idx + 1 < n and path[idx] == "applications":
+        idx += 2
+        depth = 1
+        if idx + 1 < n and path[idx] == "workloads":
+            idx += 2
+            depth = 2
+            if idx + 1 < n and path[idx] == "experiments":
+                idx += 2
+                depth = 3
+
+    rem_len = n - idx
+    if rem_len == 0:
+        return False
+
+    first = path[idx]
+
+    # internals.custom_executables.<exe>.variables.<var>[...] at any context depth
+    if (
+        rem_len >= 5
+        and first == "internals"
+        and path[idx + 1] == "custom_executables"
+        and path[idx + 3] == "variables"
+    ):
+        return True
+
+    # Experiment-level exclude block: exclude.{variables,zips,matrix,matrices}
+    if depth == 3 and first == "exclude" and rem_len >= 2:
+        idx += 1
+        rem_len -= 1
+        first = path[idx]
+
+    # variables.<var>[...] (including lists nested inside dict variables)
+    if rem_len >= 2 and first == "variables":
+        return True
+
+    # zips.<zip_name>
+    if rem_len == 2 and first == "zips":
+        return True
+
+    # Experiment-level matrix / matrices
+    if depth == 3 and rem_len == 1 and first in ("matrix", "matrices"):
+        return True
+
+    return False
+
+
 def merge_yaml(dest, source, path=None):
     """Merges source into dest; entries in source take precedence over dest.
 
@@ -1187,7 +1253,9 @@ def merge_yaml(dest, source, path=None):
        dest = merge_yaml(dest, source)
 
     In the result, elements from lists from ``source`` will appear before
-    elements of lists from ``dest``. Likewise, when iterating over keys
+    elements of lists from ``dest`` (with deduplication), except for lists
+    under ``variables``, ``zips``, ``matrix``, and ``matrices``, which replace
+    lower-precedence lists by default. Likewise, when iterating over keys
     or items in merged ``OrderedDict`` objects, keys from ``source`` will
     appear before keys from ``dest``.
 
@@ -1205,8 +1273,11 @@ def merge_yaml(dest, source, path=None):
     if source is None:
         return None
 
-    # Source list is prepended (for precedence)
+    # Source list overrides for experiment value/sweep sections, or is
+    # prepended and deduplicated for search paths and additive collections.
     if they_are(list):
+        if _should_override_list(path):
+            return copy.deepcopy(source)
         # Make sure to copy ruamel comments
         dest[:] = source + [x for x in dest if x not in source]
         return dest

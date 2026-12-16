@@ -400,7 +400,7 @@ def test_config_add_override_leaf(mutable_empty_config):
     output = config("get", "config")
 
     assert output == """config:
-  'template_dirs:':
+  template_dirs::
   - test2
 """
 
@@ -512,7 +512,7 @@ def test_config_add_override_leaf_from_file(mutable_empty_config, tmpdir):
     output = config("get", "config")
 
     assert output == """config:
-  'template_dirs:': [test2]
+  template_dirs:: [test2]
 """
 
 
@@ -861,3 +861,318 @@ config:
     assert "config:" in output
     assert "verbose: true" in output
     assert "config.yaml:" in output
+
+
+def test_merged_list_variables_override_by_default(mock_low_high_config):
+    low_path = mock_low_high_config.scopes["low"].path
+    high_path = mock_low_high_config.scopes["high"].path
+
+    fs.mkdirp(low_path)
+    fs.mkdirp(high_path)
+
+    with open(os.path.join(low_path, "variables.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+variables:
+  slurm_partition:
+  - h4dhighmemlssd
+  - h4dstandard
+  - c3dstandard
+  - c2dstandard
+  platform:
+  - h4d
+  - h4d
+  - c3d
+  - c2d
+""")
+
+    with open(os.path.join(high_path, "variables.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+variables:
+  slurm_partition:
+  - h4dhighmemlssd
+  platform:
+  - h4d
+""")
+
+    merged = ramble.config.get("variables")
+    assert merged["slurm_partition"] == ["h4dhighmemlssd"]
+    assert merged["platform"] == ["h4d"]
+
+
+def test_merged_dict_variable_merges_keys_and_overrides_nested_list(mock_low_high_config):
+    low_path = mock_low_high_config.scopes["low"].path
+    high_path = mock_low_high_config.scopes["high"].path
+
+    fs.mkdirp(low_path)
+    fs.mkdirp(high_path)
+
+    with open(os.path.join(low_path, "variables.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+variables:
+  c2_info:
+    processes_per_node: 30
+    memory_domains: 2
+    numa_nodes: [0, 1]
+  c3_info:
+    processes_per_node: 44
+    memory_domains: 4
+""")
+
+    with open(os.path.join(high_path, "variables.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+variables:
+  c2_info:
+    memory_domains: 4
+    numa_nodes: [0]
+  c3_info::
+    processes_per_node: 88
+""")
+
+    merged = ramble.config.get("variables")
+    assert merged["c2_info"]["processes_per_node"] == 30
+    assert merged["c2_info"]["memory_domains"] == 4
+    assert merged["c2_info"]["numa_nodes"] == [0]
+    assert merged["c3_info"] == {"processes_per_node": 88}
+
+
+def test_merged_zips_and_matrices_override_by_default(mock_low_high_config):
+    low_path = mock_low_high_config.scopes["low"].path
+    high_path = mock_low_high_config.scopes["high"].path
+
+    fs.mkdirp(low_path)
+    fs.mkdirp(high_path)
+
+    with open(os.path.join(low_path, "zips.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+zips:
+  partition_conf:
+  - slurm_partition
+  - platform
+  - extra_var
+""")
+
+    with open(os.path.join(high_path, "zips.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+zips:
+  partition_conf:
+  - slurm_partition
+  - platform
+""")
+
+    with open(os.path.join(low_path, "applications.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+applications:
+  foo:
+    zips:
+      app_zip: [a, b, c]
+    workloads:
+      bar:
+        experiments:
+          exp1:
+            variables:
+              platform: [h4d, h4d, c3d]
+            matrix: [x, y]
+          variables:
+            modifiers:
+            - name: mod_low
+""")
+
+    with open(os.path.join(high_path, "applications.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+applications:
+  foo:
+    zips:
+      app_zip: [a, b]
+    workloads:
+      bar:
+        experiments:
+          exp1:
+            variables:
+              platform: [h4d]
+            matrix: [x]
+          variables:
+            modifiers:
+            - name: mod_high
+""")
+
+    assert ramble.config.get("zips")["partition_conf"] == ["slurm_partition", "platform"]
+
+    apps = ramble.config.get("applications")
+    assert apps["foo"]["zips"]["app_zip"] == ["a", "b"]
+    exp1 = apps["foo"]["workloads"]["bar"]["experiments"]["exp1"]
+    assert exp1["variables"]["platform"] == ["h4d"]
+    assert exp1["matrix"] == ["x"]
+    # An experiment literally named "variables" should still merge modifiers
+    exp_vars_name = apps["foo"]["workloads"]["bar"]["experiments"]["variables"]
+    assert exp_vars_name["modifiers"] == [{"name": "mod_high"}, {"name": "mod_low"}]
+
+
+def test_merged_additive_lists_still_prepend_and_deduplicate(mock_low_high_config):
+    low_path = mock_low_high_config.scopes["low"].path
+    high_path = mock_low_high_config.scopes["high"].path
+
+    fs.mkdirp(low_path)
+    fs.mkdirp(high_path)
+
+    with open(os.path.join(low_path, "env_vars.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+env_vars:
+  prepend:
+  - paths:
+      PATH: /low/bin
+""")
+
+    with open(os.path.join(high_path, "env_vars.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+env_vars:
+  prepend:
+  - paths:
+      PATH: /high/bin
+""")
+
+    with open(os.path.join(low_path, "modifiers.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+modifiers:
+- name: low_mod
+""")
+
+    with open(os.path.join(high_path, "modifiers.yaml"), "w", encoding="utf-8") as f:
+        f.write("""\
+modifiers:
+- name: high_mod
+""")
+
+    merged_env = ramble.config.get("env_vars")
+    assert merged_env["prepend"] == [
+        {"paths": {"PATH": "/high/bin"}},
+        {"paths": {"PATH": "/low/bin"}},
+    ]
+    assert ramble.config.get("modifiers") == [{"name": "high_mod"}, {"name": "low_mod"}]
+
+
+@pytest.mark.parametrize(
+    "path,expected",
+    [
+        # Valid override schema paths
+        (["config", "variables", "foo"], True),
+        (["config", "variables", "nested", "items"], True),
+        (["variables", "n_nodes"], True),
+        (["zips", "partition_conf"], True),
+        (["internals", "custom_executables", "my_exec", "variables", "args"], True),
+        (
+            [
+                "applications",
+                "foo",
+                "workloads",
+                "bar",
+                "experiments",
+                "exp1",
+                "internals",
+                "custom_executables",
+                "my_exec",
+                "variables",
+                "args",
+            ],
+            True,
+        ),
+        (
+            [
+                "applications",
+                "foo",
+                "workloads",
+                "bar",
+                "experiments",
+                "exp1",
+                "exclude",
+                "variables",
+                "x",
+            ],
+            True,
+        ),
+        (
+            [
+                "applications",
+                "foo",
+                "workloads",
+                "bar",
+                "experiments",
+                "exp1",
+                "exclude",
+                "zips",
+                "z",
+            ],
+            True,
+        ),
+        (
+            [
+                "applications",
+                "foo",
+                "workloads",
+                "bar",
+                "experiments",
+                "exp1",
+                "exclude",
+                "matrix",
+            ],
+            True,
+        ),
+        (
+            [
+                "applications",
+                "foo",
+                "workloads",
+                "bar",
+                "experiments",
+                "exp1",
+                "exclude",
+                "matrices",
+            ],
+            True,
+        ),
+        (
+            [
+                "applications",
+                "applications",
+                "workloads",
+                "workloads",
+                "experiments",
+                "experiments",
+                "variables",
+                "x",
+            ],
+            True,
+        ),
+        # Non-matching paths remain prepend + deduplicate
+        ([], False),
+        (["applications", "foo"], False),
+        (["software", "environments", "variables", "packages"], False),
+        (["internals", "custom_executables", "variables", "template"], False),
+        (
+            ["applications", "foo", "workloads", "bar", "experiments", "exp1", "exclude", "where"],
+            False,
+        ),
+    ],
+)
+def test_should_override_list_exact_schema_paths(path, expected):
+    assert ramble.config._should_override_list(path) is expected
+    if expected:
+        assert ramble.config.merge_yaml([1, 2], [2, 3], path=path) == [2, 3]
+    else:
+        assert ramble.config.merge_yaml([1, 2], [2, 3], path=path) == [2, 3, 1]
+
+
+def test_config_add_replaces_existing_list_variable(
+    mutable_empty_config, make_workspace_from_config
+):
+    test_config = """\
+ramble:
+  variables:
+    n_nodes: [1, 2, 4]
+"""
+    ws, _ = make_workspace_from_config(test_config, activate=True)
+    with ws:
+        config("add", "variables:n_nodes:8")
+        assert ramble.config.get("variables:n_nodes") == [8]
+
+        config("add", "variables:n_nodes:[8, 16]")
+        assert ramble.config.get("variables:n_nodes") == [8, 16]

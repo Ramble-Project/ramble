@@ -84,12 +84,169 @@ class ExperimentSet:
 
         self._set_context(self._contexts.workspace, workspace_context)
 
+        self._realpath_cache = {}
+        self._shadowing_warnings_emitted = set()
+        self._scope_rank_by_path, self._scope_rank_by_name = self._build_scope_rank_maps()
+        ws_config_path = getattr(workspace, "config_file_path", None)
+        self._ws_config_realpath = (
+            self._cached_realpath(ws_config_path) if ws_config_path else None
+        )
+        self._ws_file_definitions = self._collect_workspace_file_definitions(workspace_context)
+
         # Set some base variables from the workspace definition.
         self.set_base_var(self.keywords.log_dir, workspace.log_dir)
         self.set_base_var(
             self.keywords.env_name, Expander.expansion_str(self.keywords.application_spec)
         )
         self.set_base_var(self.keywords.ramble_version, ramble.ramble_version)
+
+    def _cached_realpath(self, path):
+        if path not in self._realpath_cache:
+            self._realpath_cache[path] = os.path.realpath(path)
+        return self._realpath_cache[path]
+
+    def _build_scope_rank_maps(self):
+        """Map config scope paths and internal scope names to precedence rank."""
+        by_path = {}
+        by_name = {}
+        for rank, cfg_scope in enumerate(ramble.config.config.scopes.values()):
+            scope_path = getattr(cfg_scope, "path", None)
+            if scope_path:
+                by_path[self._cached_realpath(scope_path)] = rank
+            else:
+                by_name[cfg_scope.name] = rank
+        return by_path, by_name
+
+    def _scope_rank_for_key(self, key):
+        mark = getattr(key, "_start_mark", None)
+        mark_name = getattr(mark, "name", None)
+        if not mark_name:
+            return None
+        if mark_name in self._scope_rank_by_name:
+            return self._scope_rank_by_name[mark_name]
+        if not os.path.isabs(mark_name):
+            return None
+        real_path = self._cached_realpath(mark_name)
+        if real_path in self._scope_rank_by_path:
+            return self._scope_rank_by_path[real_path]
+        return self._scope_rank_by_path.get(os.path.dirname(real_path))
+
+    def _key_is_from_ws_file(self, key):
+        mark = getattr(key, "_start_mark", None)
+        mark_name = getattr(mark, "name", None)
+        if not mark_name or not os.path.isabs(mark_name):
+            return False
+        return self._cached_realpath(mark_name) == self._ws_config_realpath
+
+    def _is_overridden_in_narrower_ws_context(self, context_enum, attr_name, key_str):
+        narrow_order = (
+            self._contexts.application,
+            self._contexts.workload,
+            self._contexts.experiment,
+        )
+        start_idx = narrow_order.index(context_enum) + 1
+        for narrower in narrow_order[start_idx:]:
+            n_dict = getattr(self._context[narrower], attr_name, None)
+            if n_dict and key_str in n_dict:
+                for n_key in n_dict:
+                    if n_key == key_str:
+                        if self._key_is_from_ws_file(n_key):
+                            return True
+                        break
+        return False
+
+    def _collect_workspace_file_definitions(self, workspace_context):
+        """Record definitions coming directly from ramble.yaml."""
+        if not self._ws_config_realpath:
+            return {}
+
+        definitions = {}
+        sections = (
+            ("Variable", workspace_context.variables),
+            ("Variant", workspace_context.variants),
+            ("Zip", workspace_context.zips),
+        )
+        for label, section_dict in sections:
+            if not section_dict:
+                continue
+            section_defs = {}
+            for key, val in section_dict.items():
+                if self._key_is_from_ws_file(key):
+                    mark = key._start_mark
+                    loc = f"{mark.name}:{mark.line + 1}"
+                    is_override = bool(getattr(key, "override", False))
+                    section_defs[str(key)] = (val, mark.name, loc, is_override)
+            if section_defs:
+                definitions[label] = section_defs
+        return definitions
+
+    def _warn_on_shadowed_workspace_definitions(self, context_enum, in_context):
+        """Warn once when a narrower context from an external file shadows ramble.yaml."""
+        if not self._ws_file_definitions:
+            return
+
+        ws_rank = self._scope_rank_by_path.get(self._ws_config_realpath)
+        sections = (
+            ("Variable", "variables"),
+            ("Variant", "variants"),
+            ("Zip", "zips"),
+        )
+        for label, attr_name in sections:
+            ws_defs = self._ws_file_definitions.get(label)
+            in_dict = getattr(in_context, attr_name, None)
+            if not ws_defs or not in_dict:
+                continue
+            for in_key, in_val in in_dict.items():
+                key_str = str(in_key)
+                if key_str not in ws_defs:
+                    continue
+                ws_val, ws_file, ws_loc, ws_is_override = ws_defs[key_str]
+                in_is_override = bool(getattr(in_key, "override", False))
+                if ws_is_override and not in_is_override:
+                    continue
+                if ws_val == in_val:
+                    continue
+                in_mark = getattr(in_key, "_start_mark", None)
+                in_file = getattr(in_mark, "name", None)
+                if not in_file or not os.path.isabs(in_file):
+                    continue
+                if self._cached_realpath(in_file) == self._ws_config_realpath:
+                    continue
+                in_rank = self._scope_rank_for_key(in_key)
+                if ws_rank is not None and in_rank is not None and in_rank > ws_rank:
+                    continue
+                if self._is_overridden_in_narrower_ws_context(context_enum, attr_name, key_str):
+                    continue
+                warn_id = (
+                    label,
+                    key_str,
+                    ws_file,
+                    in_file,
+                    context_enum.name,
+                    ws_is_override,
+                    in_is_override,
+                )
+                if warn_id in self._shadowing_warnings_emitted:
+                    continue
+                self._shadowing_warnings_emitted.add(warn_id)
+                in_loc = f"{in_file}:{in_mark.line + 1}"
+                ws_display = f"{key_str}::" if ws_is_override else key_str
+                if in_is_override:
+                    logger.warn(
+                        f"{label} '{ws_display}' defined in {ws_loc} (workspace context) "
+                        f"is overridden by explicit '{key_str}::' in {in_loc} "
+                        f"({context_enum.name} context). "
+                        f"Override '{key_str}' in the {context_enum.name} context in ramble.yaml "
+                        "instead. Run 'ramble config blame' to inspect merged settings."
+                    )
+                else:
+                    logger.warn(
+                        f"{label} '{key_str}' defined in {ws_loc} (workspace context) "
+                        f"is overridden by {in_loc} ({context_enum.name} context). "
+                        f"Use '{key_str}::' in ramble.yaml to force it to take precedence "
+                        f"across contexts, or override it in the {context_enum.name} context. "
+                        "Run 'ramble config blame' to inspect merged settings."
+                    )
 
     def read_config_vars(self, workspace):
         global_context = ramble.context.Context()
@@ -517,7 +674,17 @@ class ExperimentSet:
         final_context = ramble.context.Context()
 
         for context in self._contexts:
-            final_context.merge_context(self._context[context])
+            if context in (
+                self._contexts.application,
+                self._contexts.workload,
+                self._contexts.experiment,
+            ):
+                self._warn_on_shadowed_workspace_definitions(context, self._context[context])
+            final_context.merge_context(
+                self._context[context],
+                force=(context == self._contexts.required),
+                scope_rank_fn=self._scope_rank_for_key,
+            )
 
         for context in self._contexts:
             if context not in no_var_contexts:
