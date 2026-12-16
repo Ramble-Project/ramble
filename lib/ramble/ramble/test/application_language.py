@@ -527,6 +527,15 @@ def test_workload_variable_requires_workload():
         app.workload_variable("test_var", default="x", description="Test var", when=["+foo"])
 
 
+def _expected_stage_cmd(src, dst, method="cp", extra=""):
+    script = "{workspace_shared}/utilities/_ramble_stager.py"
+    flag = f" {extra}" if extra else ""
+    return (
+        f'python3 "{script}" --method {method} '
+        f'--dst "{dst}" --run-dir "{{experiment_run_dir}}"{flag} -- {src}'
+    )
+
+
 def test_stage_files_directive_no_dst():
     import ramble.config
 
@@ -540,7 +549,9 @@ def test_stage_files_directive_no_dst():
 
         assert "stage-files" in app_inst.executables[frozenset()]
         exec = app_inst.executables[frozenset()]["stage-files"]
-        assert exec.template == ["cp -Lr src {experiment_run_dir}/."]
+        assert exec.template == [
+            _expected_stage_cmd("src", "{experiment_run_dir}/.", extra="--into-dir")
+        ]
 
 
 def test_stage_files_directive_stages():
@@ -557,10 +568,8 @@ def test_stage_files_directive_stages():
         assert "stage-files" in app_inst.executables[frozenset()]
         exec = app_inst.executables[frozenset()]["stage-files"]
         assert exec.template == [
-            "mkdir -p a",
-            "cp -Lr src1 a/b",
-            "mkdir -p c",
-            "cp -Lr src2 c/d",
+            _expected_stage_cmd("src1", "a/b"),
+            _expected_stage_cmd("src2", "c/d"),
         ]
 
 
@@ -577,23 +586,41 @@ def test_stage_files_directive_overwrite():
 
         assert "stage-files" in app_inst.executables[frozenset()]
         exec = app_inst.executables[frozenset()]["stage-files"]
-        assert exec.template == ["mkdir -p a", "cp -Lr src a/b"]
+        assert exec.template == [_expected_stage_cmd("src", "a/b")]
 
         app_inst.stage_files(src="src2", dst="c/d")
         exec = app_inst.executables[frozenset()]["stage-files"]
-        assert exec.template == ["mkdir -p c", "cp -Lr src2 c/d"]
+        assert exec.template == [_expected_stage_cmd("src2", "c/d")]
 
 
 @pytest.mark.parametrize(
-    "stage_method,template_contents",
+    "src,dst,extra",
     [
-        ("cp", "cp -Lr src dst"),
-        ("rsync", "rsync -Lr src dst"),
-        ("symbolic_link", "ln -sf src dst"),
-        ("hard_link", "ln -f src dst"),
+        ("src", ".", "--into-dir"),
+        ("src", "{experiment_run_dir}", "--into-dir"),
+        ("src", "dir/", "--into-dir"),
+        ("src", "dir/.", "--into-dir"),
+        ("src/*", "dir/.", "--into-dir"),
+        ("src/*", "{scratch_dir}", "--from-glob"),
+        ("system/decomposeParDict.*", "system/decomposeParDict", "--from-glob"),
+        ("0.orig", "0", ""),
     ],
 )
-def test_stage_files_directive_method(stage_method, template_contents):
+def test_stage_files_directive_dst_flags(src, dst, extra):
+    class TestApp(ExecutableApplication):  # noqa: F405
+        name = "test-app"
+
+    app_inst = TestApp("/not/a/path")
+    app_inst.stage_files(src=src, dst=dst, method="cp")
+    exec = app_inst.executables[frozenset()]["stage-files"]
+    assert exec.template == [_expected_stage_cmd(src, dst, extra=extra)]
+
+
+@pytest.mark.parametrize(
+    "stage_method",
+    ["cp", "rsync", "symbolic_link", "hard_link", "install"],
+)
+def test_stage_files_directive_method(stage_method):
     class TestApp(ExecutableApplication):  # noqa: F405
         name = "test-app"
 
@@ -603,7 +630,7 @@ def test_stage_files_directive_method(stage_method, template_contents):
     assert "stage-files" in app_inst.executables[frozenset()]
     exec = app_inst.executables[frozenset()]["stage-files"]
 
-    assert exec.template == [template_contents]
+    assert exec.template == [_expected_stage_cmd("src", "dst", method=stage_method)]
 
 
 def test_stage_files_directive_user_defined():
@@ -620,7 +647,7 @@ def test_stage_files_directive_user_defined():
         assert "stage-files" in app_inst.executables[frozenset()]
         exec = app_inst.executables[frozenset()]["stage-files"]
 
-        assert exec.template == ["rsync -Lr src dst"]
+        assert exec.template == [_expected_stage_cmd("src", "dst", method="rsync")]
 
 
 def test_stage_files_directive_invalid_method():

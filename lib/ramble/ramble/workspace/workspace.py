@@ -928,10 +928,18 @@ cd "{experiment_run_dir}"
         """Write workspace utilities out to the shared directory"""
         import ramble.util.cleaner
         import ramble.util.file_editor
+        import ramble.util.stager
+
+        fs.mkdirp(self.shared_utilities_dir)
+
+        # Always copy file stager helper script so stage_files stays usable
+        # even when config:generate_file_editing_scripts is disabled.
+        stager_script_path = os.path.join(
+            self.shared_utilities_dir, ramble.util.stager.HELPER_SCRIPT_NAME
+        )
+        shutil.copyfile(ramble.util.stager.get_stager_source_path(), stager_script_path)
 
         if ramble.config.get("config:generate_file_editing_scripts", True):
-            fs.mkdirp(self.shared_utilities_dir)
-
             # Copy file editor helper script to workspace shared utilities
             base_script_path = os.path.join(
                 self.shared_utilities_dir, ramble.util.file_editor.HELPER_SCRIPT_NAME
