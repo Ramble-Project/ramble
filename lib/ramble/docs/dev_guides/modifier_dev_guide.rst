@@ -181,7 +181,7 @@ Executable Modification
 ^^^^^^^^^^^^^^^^^^^^^^^
 
 One of the most powerful modifications available within modifier definitions is
-the ``executable_modifier`` directive . Some modifiers will require the
+the ``executable_modifier`` directive. Some modifiers will require the
 ability to inject commands around commands that exist in the experiments
 already. A good example of this is a performance analysis tool, which needs to
 modify the execution command to profile the experiment, and generate a summary
@@ -191,6 +191,32 @@ To accomplish this goal, the ``executable_modifier`` directive can be used,
 which is implemented as a class method which returns two lists of
 ``CommandExecutable`` objects, which are injected before and after each
 executable.
+
+^^^^^^^^^^^^^^^^^^^^^
+Executable Monitoring
+^^^^^^^^^^^^^^^^^^^^^
+
+A common use case for ``executable_modifier`` is starting a background
+monitoring process before an executable runs and stopping it afterward. To
+simplify this pattern without repeating boilerplate shell logic, Ramble
+provides the ``executable_monitor`` directive
+(:py:meth:`ramble.language.modifier_language.executable_monitor`). It launches
+the monitor in the background, captures its PID, registers a POSIX ``trap`` on
+sh-compatible shells to prevent orphaned processes on early exit, and handles
+optional append logging, stop signals, ``sudo`` prefixes, and forced-kill
+timeouts.
+
+* Use ``executable_monitor`` with a command template string when the monitor
+  command can be expressed with Ramble variables (see
+  `sys-stat <https://github.com/Ramble-Project/ramble/blob/develop/var/ramble/repos/builtin/modifiers/sys-stat/modifier.py>`_).
+* Pass a callable to ``command`` when CLI flags need to be assembled
+  dynamically from variables (see
+  `perf <https://github.com/Ramble-Project/ramble/blob/develop/var/ramble/repos/builtin/modifiers/perf/modifier.py>`_).
+* If you also need custom commands alongside the monitor, such as writing a
+  log header before starting it or post-processing its output after stopping
+  it, define an ``executable_modifier`` and call
+  ``self.build_executable_monitor`` (see
+  `turbostat <https://github.com/Ramble-Project/ramble/blob/develop/var/ramble/repos/builtin/modifiers/turbostat/modifier.py>`_).
 
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 Package Manager Requirements
