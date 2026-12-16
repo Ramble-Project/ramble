@@ -21,6 +21,8 @@ METHOD_COMMANDS = {
     "install": ["install", "-m", "755"],
 }
 
+COPY_METHODS = ("cp", "rsync")
+
 
 def _is_same_or_ancestor(candidate, target):
     try:
@@ -65,7 +67,7 @@ def _make_dirs_writable(path):
 
 def _prepare_into_dir(method, srcs, dst_dir):
     """Prepare existing destination entries when staging into a directory."""
-    if method not in ("cp", "symbolic_link"):
+    if method not in (*COPY_METHODS, "symbolic_link"):
         return
 
     for src in srcs:
@@ -78,7 +80,7 @@ def _prepare_into_dir(method, srcs, dst_dir):
                 method == "symbolic_link" or os.path.exists(src)
             ):
                 os.unlink(target)
-        elif method == "cp" and os.path.isdir(target) and os.path.isdir(src):
+        elif method in COPY_METHODS and os.path.isdir(target) and os.path.isdir(src):
             real_src = os.path.realpath(src)
             real_target = os.path.realpath(target)
             if not _is_same_or_ancestor(real_target, real_src):
@@ -140,7 +142,7 @@ def perform_stage(args):
         if parent:
             os.makedirs(parent, exist_ok=True)
 
-        if method == "cp":
+        if method in COPY_METHODS:
             if os.path.islink(dst):
                 if os.path.exists(src) and _entry_path(dst) != _entry_path(src):
                     os.unlink(dst)
@@ -200,13 +202,18 @@ def perform_stage(args):
                         if not _is_same_or_ancestor(real_dst, real_src):
                             _ensure_dir_writable(dst)
                             entries = [os.path.join(src, name) for name in os.listdir(src)]
-                            _prepare_into_dir("cp", entries, norm_dst)
+                            _prepare_into_dir(method, entries, norm_dst)
                         # Copy contents via '<src>/.' so POSIX cp overlays without nesting
                         cmd_srcs = [os.path.join(src.rstrip(os.sep) or os.sep, ".")]
                 elif os.path.lexists(dst):
                     os.unlink(dst)
             elif os.path.isdir(dst):
                 _prepare_into_dir(method, srcs, norm_dst)
+
+            # Unlike cp, rsync without a trailing slash creates dst/<basename(src)> even on
+            # Run 1 (and after --replace / symlink unlink), so always copy directory contents.
+            if method == "rsync" and os.path.isdir(src):
+                cmd_srcs = [src.rstrip(os.sep) + os.sep]
         elif method == "symbolic_link":
             if os.path.islink(dst):
                 if _entry_path(dst) != _entry_path(src):

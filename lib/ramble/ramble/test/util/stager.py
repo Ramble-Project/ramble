@@ -6,7 +6,10 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
+import argparse
+import importlib.util
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -19,9 +22,7 @@ from ramble.workspace import workspace
 
 
 def _restore_tree_perms(path):
-    if not os.path.exists(path) or os.path.islink(path):
-        return
-    if os.path.isdir(path):
+    if os.path.isdir(path) and not os.path.islink(path):
         os.chmod(path, stat.S_IRWXU)
         for root, dirs, files in os.walk(path, topdown=True, followlinks=False):
             for name in dirs:
@@ -32,7 +33,7 @@ def _restore_tree_perms(path):
                 entry = os.path.join(root, name)
                 if not os.path.islink(entry):
                     os.chmod(entry, stat.S_IRUSR | stat.S_IWUSR)
-    else:
+    elif os.path.exists(path) and not os.path.islink(path):
         os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
 
 
@@ -702,3 +703,145 @@ def test_hard_link_and_install_methods(tmp_path, run_stager):
             run_stager("--method", "install", "--dst", str(inst), "--", str(src)).returncode == 0
         )
     assert inst.is_file()
+
+
+def _load_stager_module():
+    spec = importlib.util.spec_from_file_location(
+        "_ramble_stager_test", stager.get_stager_source_path()
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_rsync_commands_and_guards(tmp_path, monkeypatch):
+    """Verify rsync argv, symlink cleanup, 0555 chmod, and guards without needing rsync."""
+    module = _load_stager_module()
+    recorded = []
+
+    def fake_run(cmd, check=False):
+        recorded.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    (upstream / "keep.txt").write_text("orig", encoding="utf-8")
+
+    src = tmp_path / "0.orig"
+    (src / "ro_sub").mkdir(parents=True)
+    (src / "U").write_text("v1", encoding="utf-8")
+    src_link = tmp_path / "src_link"
+    os.symlink(str(src), str(src_link))
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    dst = run_dir / "0"
+
+    def call(src_paths, target, into_dir=False, replace=False):
+        return module.perform_stage(
+            argparse.Namespace(
+                method="rsync",
+                dst=str(target),
+                run_dir=str(run_dir),
+                into_dir=into_dir,
+                no_into_dir=False,
+                replace=replace,
+                srcs=[str(p) for p in src_paths],
+            )
+        )
+
+    # Run 1 (dst missing) and symlinked src both pass trailing '/' so rsync copies contents
+    assert call([src], dst) == 0
+    assert call([src_link], dst) == 0
+    assert recorded[-2:] == [
+        ["rsync", "-Lr", "--", f"{src}{os.sep}", str(dst)],
+        ["rsync", "-Lr", "--", f"{src_link}{os.sep}", str(dst)],
+    ]
+
+    # Existing directory symlink at dst is unlinked before rsync runs (upstream untouched)
+    os.symlink(str(upstream), str(dst))
+    assert call([src], dst) == 0
+    assert not dst.is_symlink()
+    assert os.listdir(upstream) == ["keep.txt"]
+    assert recorded[-1] == ["rsync", "-Lr", "--", f"{src}{os.sep}", str(dst)]
+
+    # Overlay makes pre-existing 0555 matching subdir writable without removing dst
+    (dst / "ro_sub").mkdir(parents=True)
+    (dst / "extra.txt").write_text("keep", encoding="utf-8")
+    os.chmod(dst / "ro_sub", 0o555)
+    try:
+        assert call([src], dst) == 0
+        assert (os.lstat(dst / "ro_sub").st_mode & stat.S_IRWXU) == stat.S_IRWXU
+        assert (dst / "extra.txt").exists()
+        assert recorded[-1] == ["rsync", "-Lr", "--", f"{src}{os.sep}", str(dst)]
+
+        # --replace removes dst and still passes trailing '/'
+        assert call([src], dst, replace=True) == 0
+        assert not dst.exists()
+        assert recorded[-1] == ["rsync", "-Lr", "--", f"{src}{os.sep}", str(dst)]
+    finally:
+        _restore_tree_perms(str(dst))
+
+    # --replace outside run_dir is refused without invoking rsync
+    external = tmp_path / "external"
+    external.mkdir()
+    count_before = len(recorded)
+    assert call([src], external, replace=True) != 0
+    assert external.exists()
+    assert len(recorded) == count_before
+
+    # --into-dir unlinks conflicting symlink and does NOT add trailing '/'
+    entry_link = run_dir / "0.orig"
+    os.symlink(str(upstream), str(entry_link))
+    assert call([src], run_dir, into_dir=True) == 0
+    assert not entry_link.is_symlink()
+    assert os.listdir(upstream) == ["keep.txt"]
+    assert recorded[-1] == ["rsync", "-Lr", "--", str(src), str(run_dir)]
+
+
+@pytest.mark.skipif(shutil.which("rsync") is None, reason="rsync is not installed")
+def test_rsync_real_smoke(tmp_path, run_stager):
+    src = tmp_path / "0.orig"
+    src.mkdir()
+    (src / "U").write_text("v1", encoding="utf-8")
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    dst = run_dir / "0"
+
+    assert (
+        run_stager(
+            "--method", "rsync", "--dst", str(dst), "--run-dir", str(run_dir), "--", str(src)
+        ).returncode
+        == 0
+    )
+    assert os.listdir(dst) == ["U"]
+
+    (dst / "extra.txt").write_text("keep", encoding="utf-8")
+    (src / "U").write_text("v2_updated", encoding="utf-8")
+    assert (
+        run_stager(
+            "--method", "rsync", "--dst", str(dst), "--run-dir", str(run_dir), "--", str(src)
+        ).returncode
+        == 0
+    )
+    assert sorted(os.listdir(dst)) == ["U", "extra.txt"]
+    assert (dst / "U").read_text(encoding="utf-8") == "v2_updated"
+
+    assert (
+        run_stager(
+            "--method",
+            "rsync",
+            "--dst",
+            str(dst),
+            "--run-dir",
+            str(run_dir),
+            "--replace",
+            "--",
+            str(src),
+        ).returncode
+        == 0
+    )
+    assert os.listdir(dst) == ["U"]

@@ -21,9 +21,7 @@ on = ramble.main.RambleCommand("on")
 
 
 def _restore_perms(path):
-    if not os.path.exists(path) or os.path.islink(path):
-        return
-    if os.path.isdir(path):
+    if os.path.isdir(path) and not os.path.islink(path):
         os.chmod(path, stat.S_IRWXU)
         for root, dirs, files in os.walk(path, topdown=True, followlinks=False):
             for name in dirs:
@@ -34,8 +32,6 @@ def _restore_perms(path):
                 entry = os.path.join(root, name)
                 if not os.path.islink(entry):
                     os.chmod(entry, stat.S_IRUSR | stat.S_IWUSR)
-    else:
-        os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
 
 
 @pytest.mark.maybeslow

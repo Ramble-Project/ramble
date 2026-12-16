@@ -561,16 +561,16 @@ def stage_files(
                                 ``{experiment_run_dir}``, or ends with ``/``,
                                 ``/.``, or ``/..``.
         replace (bool): When True and staging a directory *as* ``dst`` with
-                        ``cp``, remove an existing ``dst`` directory before
-                        copying so stale files from prior runs are cleared.
-                        Defaults to False (overlays contents without nesting or
-                        deleting existing files). ``dst`` must resolve strictly
-                        inside ``{experiment_run_dir}`` when ``replace=True``
-                        (and when ``into_dir=None`` and ``dst`` is an already
-                        existing directory outside ``{experiment_run_dir}``,
-                        pass ``into_dir`` explicitly or end ``dst`` with
-                        ``/``). Cannot be combined with ``into_dir=True`` or
-                        directory-style destinations.
+                        ``cp`` or ``rsync``, remove an existing ``dst``
+                        directory before copying so stale files from prior runs
+                        are cleared. Defaults to False (overlays contents
+                        without nesting or deleting existing files). ``dst``
+                        must resolve strictly inside ``{experiment_run_dir}``
+                        when ``replace=True`` (and when ``into_dir=None`` and
+                        ``dst`` is an already existing directory outside
+                        ``{experiment_run_dir}``, pass ``into_dir`` explicitly
+                        or end ``dst`` with ``/``). Cannot be combined with
+                        ``into_dir=True`` or directory-style destinations.
         when (list | None): List of when conditions to apply to this directive.
     """
 

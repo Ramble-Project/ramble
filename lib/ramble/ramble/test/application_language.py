@@ -682,6 +682,19 @@ def test_stage_files_directive_invalid_method():
         app_inst.stage_files(src="src", dst="dst", method="invalid")
 
 
+def test_stage_files_directive_invalid_config_method(monkeypatch):
+    import ramble.config
+
+    monkeypatch.setattr(ramble.config, "config", {"config": {"stage_method": "invalid"}})
+
+    class TestApp(ExecutableApplication):  # noqa: F405
+        name = "test-app"
+
+    app_inst = TestApp("/not/a/path")
+    with pytest.raises(DirectiveError, match="resolved to an invalid stage_method"):
+        app_inst.stage_files(src="src", dst="dst", method="user-defined")
+
+
 @pytest.mark.parametrize("app_class", app_types)
 def test_non_reserved_variables(app_class):
     app_inst = app_class("/not/a/path")
