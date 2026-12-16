@@ -528,6 +528,8 @@ def stage_files(
     stages=None,
     name=None,
     method="user-defined",
+    into_dir=None,
+    replace=False,
     when=None,
     **kwargs,
 ):
@@ -544,18 +546,31 @@ def stage_files(
     Args:
         src (str | None): The source path of the file or directory.
         dst (str | None): The destination path. If src is passed in, and dst is
-                          not, dst defaults to ``{experiment_run_dir}/.``. End
-                          ``dst`` with ``/`` or ``/.`` to stage entries *into*
-                          an enclosing directory; an explicit directory path
-                          (without a trailing ``/`` or ``/.``) is replaced when
-                          staging a directory with ``cp`` so repeated runs do
-                          not nest.
+                          not, dst defaults to ``{experiment_run_dir}/.``.
         stages (list(tuple(str, str)) | None): A list of tuples describing pairs
                                                of src, dest locations to stage.
         name (str | None): The name of the executable. Defaults to 'stage-files'.
         method (str): The method to use for this stage. Can be one of:
                       "user-defined", "cp", "rsync", "symbolic_link",
                       "hard_link", "install"
+        into_dir (bool | None): If True, stage source(s) *into* ``dst`` as an
+                                enclosing directory (never removing ``dst``).
+                                If False, stage ``src`` *as* ``dst``. If None
+                                (default), inferred as True when ``dst`` is
+                                None, ``.``, ``..``, ``./``,
+                                ``{experiment_run_dir}``, or ends with ``/``,
+                                ``/.``, or ``/..``.
+        replace (bool): When True and staging a directory *as* ``dst`` with
+                        ``cp``, remove an existing ``dst`` directory before
+                        copying so stale files from prior runs are cleared.
+                        Defaults to False (overlays contents without nesting or
+                        deleting existing files). ``dst`` must resolve strictly
+                        inside ``{experiment_run_dir}`` when ``replace=True``
+                        (and when ``into_dir=None`` and ``dst`` is an already
+                        existing directory outside ``{experiment_run_dir}``,
+                        pass ``into_dir`` explicitly or end ``dst`` with
+                        ``/``). Cannot be combined with ``into_dir=True`` or
+                        directory-style destinations.
         when (list | None): List of when conditions to apply to this directive.
     """
 
@@ -602,14 +617,24 @@ def stage_files(
                 f"Valid methods include: {list(stager.STAGING_METHODS)}"
             )
 
+        def _make_cmd(item_src, item_dst):
+            try:
+                return stager.build_stage_command(
+                    item_src, item_dst, stage_method, into_dir=into_dir, replace=replace
+                )
+            except ValueError as err:
+                raise DirectiveError(
+                    f"stage_files directive on application {app.name}: {err}"
+                ) from err
+
         template = []
 
         if src is not None:
-            template.append(stager.build_stage_command(src, dst, stage_method))
+            template.append(_make_cmd(src, dst))
 
         if isinstance(stages, list):
             for pair_src, pair_dst in stages:
-                template.append(stager.build_stage_command(pair_src, pair_dst, stage_method))
+                template.append(_make_cmd(pair_src, pair_dst))
 
         app.executables[when_set][exec_name] = CommandExecutable(
             name=exec_name, template=template, allow_extension=True, when=when_list, **kwargs

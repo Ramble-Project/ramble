@@ -64,6 +64,7 @@ class UfsWeatherModel(ExecutableApplication):
         name="stage-input",
         src="{input_path}/*",
         dst="{experiment_run_dir}",
+        into_dir=True,
     )
 
     workload(
