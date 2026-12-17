@@ -307,6 +307,10 @@ def test_manage_variables_dict_values(workspace_name):
         "ref={execute_experiment}",
         "-v",
         "pair={host}:{port}",
+        "-v",
+        "nested={a:{b:c},d:[1,2]}",
+        "-v",
+        "templated={path:{experiment_run_dir},mode:fast}",
         global_args=global_args,
     )
 
@@ -316,8 +320,10 @@ def test_manage_variables_dict_values(workspace_name):
     assert vars_by_name["empty"] == {}
     assert vars_by_name["ref"] == "{execute_experiment}"
     assert vars_by_name["pair"] == "{host}:{port}"
+    assert vars_by_name["nested"] == {"a": {"b": "c"}, "d": ["1", "2"]}
+    assert vars_by_name["templated"] == {"path": "{experiment_run_dir}", "mode": "fast"}
 
-    for bad_def in ("broken={foo:bar,oops}", "nested={a:{b:c}}"):
+    for bad_def in ("broken={foo:bar,oops}", "unbalanced={a:{b:c}", "bad_list={a:[1,]}"):
         with pytest.raises((ramble.error.RambleCommandError, ramble.error.RambleError)):
             workspace(
                 "manage",
