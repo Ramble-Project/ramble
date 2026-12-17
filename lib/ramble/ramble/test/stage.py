@@ -18,9 +18,9 @@ import pytest
 from llnl.util.filesystem import mkdirp, touch, working_dir
 
 import ramble.stage
+import ramble.util.executable
 from ramble.stage import InputStage, ResourceStage, StageComposite
 
-import spack.util.executable
 from spack.resource import Resource
 
 # The following values are used for common fetch and stage mocking fixtures:
@@ -226,7 +226,7 @@ def mock_stage_archive(tmp_build_stage_dir):
 
         # Create the archive file
         with tmpdir.as_cwd():
-            tar = spack.util.executable.which("tar", required=True)
+            tar = ramble.util.executable.which("tar", required=True)
             tar(*tar_args)
 
         Archive = collections.namedtuple("Archive", ["url", "tmpdir", "stage_path", "archive_dir"])
@@ -268,7 +268,7 @@ def mock_expand_resource(tmpdir):
     test_file.write("test content\n")
 
     with tmpdir.as_cwd():
-        tar = spack.util.executable.which("tar", required=True)
+        tar = ramble.util.executable.which("tar", required=True)
         tar("czf", str(archive_name), subdir)
 
     MockResource = collections.namedtuple("MockResource", ["url", "files"])

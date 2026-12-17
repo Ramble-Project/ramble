@@ -11,9 +11,8 @@ import os
 import ramble.util.ramble_yaml as ryaml
 from ramble.experiment_result import ExperimentStatus
 from ramble.util import shell_utils
+from ramble.util.executable import ProcessError
 from ramble.wmkit import *
-
-from spack.util.executable import ProcessError
 
 # Mapping from batch status to Ramble status
 _STATUS_MAP = {

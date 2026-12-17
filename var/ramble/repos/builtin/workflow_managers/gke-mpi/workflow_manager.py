@@ -10,9 +10,8 @@ import os
 import shutil
 import textwrap
 
+from ramble.util.executable import Executable, ProcessError
 from ramble.wmkit import *
-
-from spack.util.executable import Executable, ProcessError
 
 
 class GkeMpi(WorkflowManagerBase):

@@ -13,9 +13,8 @@ from datetime import datetime, timezone
 
 import ramble.paths
 import ramble.repository
+from ramble.util.executable import which
 from ramble.util.logger import logger
-
-from spack.util.executable import which
 
 description = "list and check license headers on files in ramble"
 section = "developer"

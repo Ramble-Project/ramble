@@ -9,9 +9,8 @@
 import os
 
 import ramble.config
+import ramble.util.executable
 from ramble.appkit import *
-
-import spack.util.executable
 
 
 class SpackStack(ExecutableApplication):
@@ -240,6 +239,6 @@ class SpackStack(ExecutableApplication):
         for spec in spec_list:
             try:
                 self.package_manager.runner.spack("find", spec, output=str)
-            except spack.util.executable.ProcessError:
+            except ramble.util.executable.ProcessError:
                 return False
         return True

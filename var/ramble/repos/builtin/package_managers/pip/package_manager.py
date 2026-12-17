@@ -20,13 +20,11 @@ import ramble.fetch_strategy
 import ramble.stage
 from ramble.error import ApplicationError
 from ramble.pkgmankit import *
-from ramble.util.executable import PrefixedExecutable, which
+from ramble.util.executable import Executable, PrefixedExecutable, which
 from ramble.util.format import when_order
 from ramble.util.hashing import hash_string
 from ramble.util.logger import logger
 from ramble.util.shell_utils import source_str
-
-from spack.util.executable import Executable
 
 # The collection of attributes pulled from Python sysconfig.get_paths()
 # This is used to expose the two site_packages paths of a given Python
