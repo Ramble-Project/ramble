@@ -56,11 +56,12 @@ def comma_list(sequence: Iterable[Any], article: str = "") -> str:
     if len(items) == 1:
         return items[0]
 
+    if not article:
+        return ", ".join(items)
     prefix = ", ".join(items[:-1])
     if len(items) > 2:
         prefix += ","
-    conjunction = f" {article} " if article else " "
-    return f"{prefix}{conjunction}{items[-1]}"
+    return f"{prefix} {article} {items[-1]}"
 
 
 def comma_and(sequence: Iterable[Any]) -> str:

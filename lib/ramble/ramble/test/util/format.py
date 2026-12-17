@@ -47,6 +47,7 @@ def test_format_doc(doc_str, kwargs, expected):
         (["a"], "and", "a"),
         (["a", "b"], "and", "a and b"),
         (["a", "b", "c"], "and", "a, b, and c"),
+        (["a", "b"], "", "a, b"),
         (["a", "b", "c"], "", "a, b, c"),
         ((1, 2, 3), "or", "1, 2, or 3"),
     ],
