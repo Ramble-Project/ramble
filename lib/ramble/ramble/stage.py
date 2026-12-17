@@ -419,7 +419,7 @@ class InputStage:
 
     def create(self):
         """
-        Ensures the top-level (config:build_stage) directory exists.
+        Ensures the stage directory exists.
         """
         # Emulate file permissions for tempfile.mkdtemp.
         if not os.path.exists(self.path):

@@ -238,6 +238,7 @@ select = [
 "spack.util.crypto" = { msg = "Core Ramble code should not rely on spack.util.crypto." }
 "spack.version" = { msg = "Core Ramble code should not rely on spack.version." }
 "spack.util.spack_yaml" = { msg = "Core Ramble code should not rely on spack.util.spack_yaml." }
+"spack.schema.config" = { msg = "Core Ramble code should not rely on spack.schema.config." }
 "spack.schema.environment" = { msg = "Core Ramble code should not rely on spack.schema.environment." }
 "spack.spec" = { msg = "Core Ramble code should not rely on spack.spec." }
 "spack.platforms" = { msg = "Core Ramble code should not rely on spack.platforms." }
