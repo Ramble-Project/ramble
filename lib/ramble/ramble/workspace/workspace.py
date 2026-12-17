@@ -2523,7 +2523,8 @@ cd "{experiment_run_dir}"
         Args:
             definitions: Variable definitions to add, each of the form 'name=value'.
                          A value of the form '[a, b, c]' is stored as a list.
-                         A value of the form '{k1:v1, k2:v2}' is stored as a dict.
+                         A value of the form '{k1:v1, k2:v2}' is stored as a dict
+                         (supporting nested dicts and list values).
             scope: Scope to add variables within. Defaults to the workspace scope.
             overwrite: Whether to overwrite variables that already exist in the scope.
             dry_run: Whether to print the config instead of editing it, or to edit it directly.

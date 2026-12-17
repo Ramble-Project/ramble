@@ -2508,7 +2508,8 @@ def workspace_manage_variables_setup_parser(subparser):
         metavar="VAR",
         default=None,
         help="variable to manage. When adding, given as 'name=value' for strings, "
-        "'name=[val1,val2,val3]' for lists, or 'name={key1:val1,key2:val2}' for dicts. "
+        "'name=[val1,val2,val3]' for lists, or 'name={key1:val1,key2:val2}' for dicts "
+        "(nested dicts and list values supported). "
         "When removing, given as a variable name or glob pattern (defaults to '*'). "
         "Can be given multiple times.",
     )

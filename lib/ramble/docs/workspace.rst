@@ -437,6 +437,7 @@ workspace scopes using ``ramble workspace manage variables``:
   $ ramble workspace manage variables --add -s workspace -v n_nodes=2
   $ ramble workspace manage variables --add -s workspace -v "n_ranks=[1,2,4]"
   $ ramble workspace manage variables --add -s workspace -v "cfg={foo:bar,baz:blah}"
+  $ ramble workspace manage variables --add -s workspace -v "nested={a:{b:c},d:[1,2]}"
   $ ramble workspace manage variables --remove -s workspace -v n_nodes
 
 Success criteria can also be managed across scopes within a workspace
