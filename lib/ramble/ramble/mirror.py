@@ -24,10 +24,9 @@ from llnl.util.compat import Mapping
 import ramble.config
 import ramble.error
 import ramble.fetch_strategy as fs
+import ramble.util.url as url_util
 from ramble.util.logger import logger
 from ramble.util.ramble_yaml import ryaml_dict
-
-import spack.url
 
 
 def _is_string(url):
@@ -167,7 +166,7 @@ def _determine_extension(fetcher):
     if isinstance(fetcher, fs.URLFetchStrategy):
         if fetcher.expand_archive:
             # If we fetch with a URLFetchStrategy, use URL's archive type
-            ext = spack.url.determine_url_file_extension(fetcher.url)
+            ext = url_util.determine_url_file_extension(fetcher.url)
 
             if ext:
                 # Remove any leading dots

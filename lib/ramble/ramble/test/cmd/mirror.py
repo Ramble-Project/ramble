@@ -14,10 +14,9 @@ import pytest
 import llnl.util.filesystem as fs
 
 import ramble.config
+import ramble.util.url as url_util
 from ramble.error import RambleCommandError
 from ramble.main import RambleCommand
-
-import spack.util.url
 
 mirror = RambleCommand("mirror")
 
@@ -47,7 +46,7 @@ def _validate_url(url):
 
 @pytest.fixture(autouse=True)
 def url_check(monkeypatch):
-    monkeypatch.setattr(spack.util.url, "require_url_format", _validate_url)
+    monkeypatch.setattr(url_util, "require_url_format", _validate_url)
 
 
 def test_mirror_nonexisting(tmp_scope):

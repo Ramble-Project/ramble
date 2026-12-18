@@ -338,7 +338,7 @@ def test_tag_index_update_object_removes_stale_tags(monkeypatch):
 
     current_obj = StubObj("my-app", ["Tag-A", "tag-a", "old-tag"])
     app_paths = ramble.repository.paths[ramble.repository.ObjectTypes.applications]
-    monkeypatch.setattr(app_paths, "get", lambda fullname: current_obj)
+    monkeypatch.setattr(app_paths.instance, "get", lambda fullname: current_obj)
 
     index = ramble.repository.TagIndex(object_type=ramble.repository.ObjectTypes.applications)
     index.update_object("builtin.my-app")

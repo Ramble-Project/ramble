@@ -9,9 +9,8 @@
 
 import pytest
 
+import ramble.util.url as url_util
 import ramble.util.web as web_util
-
-import spack.util.url as url_util
 
 
 def test_get_header():
