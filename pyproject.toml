@@ -157,6 +157,7 @@ module = [
     "share.ramble.scripts.*",
     "_ramble_cleaner",
     "_ramble_file_editor",
+    "_ramble_stager",
 ]
 ignore_errors = false
 
@@ -186,6 +187,7 @@ module = [
     "share.ramble.scripts.*",
     "_ramble_cleaner",
     "_ramble_file_editor",
+    "_ramble_stager",
 ]
 check_untyped_defs = true
 

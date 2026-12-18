@@ -543,8 +543,13 @@ def stage_files(
 
     Args:
         src (str | None): The source path of the file or directory.
-        dst (str | None): The destination path. If src is passed in, and dst is
-                          not, dst defaults to the experiment_run_dir.
+        dst (str | None): The destination path. Defaults to
+                          ``{experiment_run_dir}/.`` when omitted. End ``dst``
+                          with ``/`` or ``/.`` to stage entries *into* a
+                          directory; explicit directory targets inside
+                          ``{experiment_run_dir}`` overlay on re-runs without
+                          nesting (existing directories outside
+                          ``{experiment_run_dir}`` require a trailing ``/``).
         stages (list(tuple(str, str)) | None): A list of tuples describing pairs
                                                of src, dest locations to stage.
         name (str | None): The name of the executable. Defaults to 'stage-files'.
@@ -554,22 +559,12 @@ def stage_files(
         when (list | None): List of when conditions to apply to this directive.
     """
 
-    valid_methods = ["user-defined", "cp", "rsync", "symbolic_link", "hard_link", "install"]
-
-    method_map = {
-        "cp": "cp -Lr",
-        "rsync": "rsync -Lr",
-        "symbolic_link": "ln -sf",
-        "hard_link": "ln -f",
-        "install": "install -m 755",
-    }
-
     def _execute_stage_files(app):
-        import os
-
         import ramble.config
+        import ramble.util.stager as stager
         from ramble.util.executable import CommandExecutable
 
+        valid_methods = ["user-defined", *stager.STAGING_METHODS]
         exec_name = name if name else "stage-files"
 
         when_list = ramble.language.language_helpers.build_when_list(
@@ -600,26 +595,21 @@ def stage_files(
         if stage_method == "user-defined":
             cfg = ramble.config.config
             stage_method = cfg.get("config", {}).get("stage_method", "cp")
-        stage_cmd = method_map[stage_method]
+        if stage_method not in stager.STAGING_METHODS:
+            raise DirectiveError(
+                f"stage_files directive on application {app.name} resolved to an "
+                f"invalid stage_method of {stage_method}.\n"
+                f"Valid methods include: {list(stager.STAGING_METHODS)}"
+            )
 
         template = []
 
         if src is not None:
-            if dst is not None:
-                parent_dir = os.path.dirname(dst)
-                if parent_dir and parent_dir != ".":
-                    template.insert(0, f"mkdir -p {parent_dir}")
-                template.append(f"{stage_cmd} {src} {dst}")
-            else:
-                template.append(f"{stage_cmd} {src} {{experiment_run_dir}}/.")
+            template.append(stager.build_stage_command(src, dst, stage_method))
 
         if isinstance(stages, list):
             for pair_src, pair_dst in stages:
-                parent_dir = os.path.dirname(pair_dst)
-                if parent_dir and parent_dir != ".":
-                    template.append(f"mkdir -p {parent_dir}")
-
-                template.append(f"{stage_cmd} {pair_src} {pair_dst}")
+                template.append(stager.build_stage_command(pair_src, pair_dst, stage_method))
 
         app.executables[when_set][exec_name] = CommandExecutable(
             name=exec_name, template=template, allow_extension=True, when=when_list, **kwargs
