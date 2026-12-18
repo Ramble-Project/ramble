@@ -86,8 +86,6 @@ from ramble.workspace import (
     namespace,
 )
 
-import spack.util.environment
-
 ObjectMixin = ramble.repository.get_base_class("object-mixin")
 
 _DEFAULT_CONTENT_PERM = (
@@ -3005,7 +3003,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
         self._bootstrapped_utility_paths = ext_dep_paths
 
         for obj in objects_to_check:
-            exp_env_mod = spack.util.environment.EnvironmentModifications()
+            exp_env_mod = ramble.util.env.EnvironmentModifications()
             source_scripts_commands = []
 
             if hasattr(obj, "scripts_to_source"):
@@ -3015,7 +3013,7 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
                         script_path = script_info["path"]
                         source_scripts_commands.append(f"source {script_path}")
                         exp_env_mod.extend(
-                            spack.util.environment.EnvironmentModifications.from_sourcing_file(
+                            ramble.util.env.EnvironmentModifications.from_sourcing_file(
                                 script_path
                             )
                         )

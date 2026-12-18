@@ -36,6 +36,7 @@ import ramble.paths
 import ramble.repository
 import ramble.util.colors as color
 import ramble.util.deprecations
+import ramble.util.env
 import ramble.util.lock as lk
 import ramble.util.version
 import ramble.workspace
@@ -44,7 +45,6 @@ from ramble.error import RambleCommandError, RambleError
 from ramble.util.logger import logger
 
 import spack.util.debug
-import spack.util.environment
 
 _USAGE_SPACES_RE = re.compile(r"[ ]{2,}")
 _USAGE_CHARS_RE = re.compile(r"\[-(.)\]")
@@ -583,7 +583,7 @@ def setup_main_options(args):
         ramble.error.debug = args.debug
         spack.util.debug.register_interrupt_handler()
         ramble.config.set("config:debug", True, scope="command_line")
-        spack.util.environment.tracing_enabled = True
+        ramble.util.env.tracing_enabled = True
     if args.timestamp:
         logger.set_timestamp(True)
 
