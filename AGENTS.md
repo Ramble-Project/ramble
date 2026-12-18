@@ -173,14 +173,6 @@ This section provides a practical guide for creating a new Ramble application de
 
 ## Common Tasks & Questions
 
-*   **Using the CLI:** How to use `ramble` commands to perform tasks.
-*   **Writing Configs:** Understanding the YAML syntax and available sections for `ramble.yaml` and other config files.
-*   **Setting up a workspace:** Users often start by creating a Ramble workspace using `ramble workspace create`.
-*   **Defining software:** Software requirements are specified in YAML configuration files, often leveraging Spack specs.
-*   **Running experiments:** How to launch, monitor, and manage experiment sets.
-*   **Creating new Components:** How to write new Application, Modifier, or other object definitions using Ramble's Python-based definition structure.
-*   **Troubleshooting:** Issues related to software builds with Spack, configuration errors, or execution problems.
-
 ### Running a Simple Test Experiment
 
 This workflow details how to create a workspace, configure it for a single experiment with a specific workload, and then run and analyze the experiment. This is a common task for quickly testing the Ramble environment.
@@ -229,18 +221,13 @@ This workflow details how to create a workspace, configure it for a single exper
 
 ## Guidance for AI Agents
 
-*   When Ramble and software are mentioned together, a package manager like Spack is likely involved in the software installation process.
-*   Refer to the official Ramble documentation on Read the Docs as the primary source of truth for Ramble-specific questions.
-*   Refer to the official Spack documentation for questions about Spack usage, syntax, and concepts.
-*   Direct users to the **Developer Guides** when they ask about creating new object types, and explain that definitions are Python classes using a structure defined in `ramble.language`.
-*   Point users to the **Command Reference** for CLI usage questions.
-*   For configuration questions, guide users to the **Configuration Files** and **Workspace Configuration File** sections of the Ramble documentation.
-*   Use the examples in the GitHub repository to understand common configuration patterns.
+*   Use the official Ramble documentation (and `examples/` in this repo) as the primary source of truth for Ramble questions, and the Spack documentation for Spack-specific software questions.
 * Encourage users to provide their Ramble configuration files and any error messages for debugging.
 * When making Python code changes, consult `bin/ramble` to determine the officially supported Python versions.
 * Ensure all Python code is compatible with the full range of supported versions. Avoid using APIs that have been deprecated or removed in newer Python versions. When necessary, use feature detection (`hasattr`) or version checks (`sys.version_info`) to maintain broad compatibility.
 * **Implementing Directives & Mock Tests**: When adding new directives (which are processed by `DirectiveMeta` in `ramble.language`), keep in mind that directives are processed lazily based on the module namespace. If you create a mock class inside a unit test to test a directive, you **must** explicitly set its `__module__` attribute to a valid Ramble namespace (e.g. `__module__ = "ramble.app"` or `__module__ = "ramble.mod"`). Without this, `DirectiveMeta` will silently skip processing the directives for your test class.
 * **Mock Objects and Style Checks**: When creating mock applications or modifiers (e.g., in `var/ramble/repos/builtin.mock/`), ensure these files contain valid Python syntax and conform to Ramble's style guide (including copyright headers). The `ramble style` command runs on the entire repository, and poorly formatted or syntactically invalid mock files will cause the style checker to fail.
+* **Documentation Builds (Warnings Are Errors)**: CI (`share/ramble/cloud-build/ramble-pr-docs.yaml`) runs Sphinx with `nitpicky = True` (`lib/ramble/docs/conf.py`) and `-W` (warnings are errors). Avoid inheriting public classes under `lib/ramble/ramble/` from `_`-prefixed base classes (`sphinx-apidoc` skips them), and keep docstring/type references resolvable (use `nitpick_ignore` only for unresolvable external targets). To verify, source `share/ramble/setup-env.sh` from the repository root, then `cd lib/ramble/docs` and run `python3 -m sphinx -T -W --keep-going -b html -d _build/doctrees -D language=en . _build/html`, removing untracked generated files afterward.
 
 
 ## Running Unit Tests
