@@ -461,3 +461,64 @@ def test_action_funcs_other_shells(mutable_mock_apps_repo):
     assert "unsetenv FOO;" in cmds
     cmds, _ = ramble.util.env.action_funcs["set"]({"FOO": "bar"}, expander, set(), shell="bash")
     assert "export FOO=bar;" in cmds
+
+
+def test_path_modifier_ignores_empty_and_none():
+    env = {"PATH": "/usr/bin"}
+    for cls in (AppendPath, PrependPath):
+        for val in ("", None):
+            cls("PATH", val).execute(env)
+            cls("UNSET_PATH", val).execute(env)
+    assert env == {"PATH": "/usr/bin"}
+
+    PrependPath("PATH", ".").execute(env)
+    assert env == {"PATH": ".:/usr/bin"}
+
+
+def test_from_environment_diff_windows_paths(monkeypatch):
+    monkeypatch.setattr(ramble.util.env.sys, "platform", "win32")
+    monkeypatch.setattr(ramble.util.env.os, "pathsep", ";")
+
+    before = {"PATH": r"C:\Windows\System32"}
+    after = {
+        "APP_DIR": r"C:\Program Files\App",
+        "SINGLE_PATH": r"C:\bin",
+        "MULTI_PATH": r"C:\a;D:\b",
+        "PATH": r"C:\Windows\System32;D:\tools\bin",
+    }
+
+    by_name = EnvironmentModifications.from_environment_diff(before, after).group_by_name()
+    assert by_name["APP_DIR"] == [SetEnv("APP_DIR", r"C:\Program Files\App")]
+    assert by_name["SINGLE_PATH"] == [PrependPath("SINGLE_PATH", r"C:\bin", separator=";")]
+    assert by_name["MULTI_PATH"] == [
+        PrependPath("MULTI_PATH", r"D:\b", separator=";"),
+        PrependPath("MULTI_PATH", r"C:\a", separator=";"),
+    ]
+    assert by_name["PATH"] == [AppendPath("PATH", r"D:\tools\bin", separator=";")]
+
+
+def test_sanitize_environment_regex_metacharacters():
+    env = {
+        "VAR_1": "drop",
+        "VAR_KEEP": "keep",
+        "VAR_": "keep",
+        "DOT_axb": "drop",
+        "DOT_ab": "keep",
+        "NUM_5": "drop",
+        "NUM_a": "keep",
+        "PLAIN": "drop",
+        "PLAIN_EXTRA": "keep",
+        "MODULES_HOME": "drop",
+    }
+    sanitized = ramble.util.env._sanitize_environment(
+        env,
+        blacklist=[r"VAR_.+", r"DOT_a.b", r"NUM_\d", "PLAIN", "MODULES_(.*)"],
+        whitelist=[r"VAR_KEEP"],
+    )
+    assert sanitized == {
+        "VAR_KEEP": "keep",
+        "VAR_": "keep",
+        "DOT_ab": "keep",
+        "NUM_a": "keep",
+        "PLAIN_EXTRA": "keep",
+    }

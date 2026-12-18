@@ -38,7 +38,7 @@ from ramble.util.shell_utils import get_compatible_base_shell
 tracing_enabled: bool = False
 
 _FIND_UNSAFE = re.compile(r"[^\w@%+=:,./-]", re.ASCII).search
-_REGEX_META = re.compile(r"[\[\$\(\)\*\?\]\^\{\|\}]")
+_REGEX_META = re.compile(r"[.+*?^$()\[\]{}|\\]")
 
 # Mapping from base shell name to (set_template, unset_template).
 _SHELL_TEMPLATES: Dict[str, Tuple[str, str]] = {
@@ -85,7 +85,8 @@ def cmd_quote(s: str) -> str:
 def _find_path_separator(*values: str) -> Optional[str]:
     if any("://" in v for v in values):
         return None
-    for sep in (":", ";"):
+    seps: Tuple[str, ...] = (";",) if sys.platform == "win32" else (":", ";")
+    for sep in seps:
         if any(sep in v for v in values):
             return sep
     return None
@@ -195,15 +196,19 @@ class AppendFlagsEnv(EnvModifier):
         env[self.name] = f"{existing}{self.separator}{val}" if existing else val
 
 
-class _PathModifier(EnvModifier):
+class PathModifier(EnvModifier):
+    """Base class for delimited path environment variable modifications."""
+
     _prepend: bool = False
 
     def execute(self, env: MutableMapping[str, str]) -> None:
-        val = str(self.value)
+        val = str(self.value) if self.value is not None else ""
+        if not val:
+            return
         logger.debug(f"{type(self).__name__}: {self.name}+{val}", level=3)
         existing = env.get(self.name, "")
         dirs = existing.split(self.separator) if existing else []
-        norm = os.path.normpath(val) if val else ""
+        norm = os.path.normpath(val)
         if self._prepend:
             dirs.insert(0, norm)
         else:
@@ -211,11 +216,11 @@ class _PathModifier(EnvModifier):
         env[self.name] = self.separator.join(dirs)
 
 
-class AppendPath(_PathModifier):
+class AppendPath(PathModifier):
     """Append a normalized path to a delimited path environment variable."""
 
 
-class PrependPath(_PathModifier):
+class PrependPath(PathModifier):
     """Prepend a normalized path to a delimited path environment variable."""
 
     _prepend: bool = True
