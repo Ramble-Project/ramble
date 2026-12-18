@@ -446,6 +446,22 @@ def test_all_builtin_deprecations_not_expired():
                     )
 
 
+@deprecation.fail_if_not_removed
+def test_all_registered_deprecated_directive_args_not_expired():
+    """Verify no registered directive argument deprecation is past its removed_in version."""
+    import ramble.language.application_language  # noqa: F401
+    import ramble.language.modifier_language  # noqa: F401
+    import ramble.language.package_manager_language  # noqa: F401
+    import ramble.language.platform_language  # noqa: F401
+    import ramble.language.system_language  # noqa: F401
+    import ramble.language.utility_language  # noqa: F401
+    import ramble.language.workflow_manager_language  # noqa: F401
+
+    for directive_name, arg_spec in sorted(DirectiveMeta._directive_arg_specs.items()):
+        for arg_name, dep_spec in sorted(arg_spec.deprecated_args.items()):
+            dep_spec.warn(directive_name, arg_name, warn_user=False)
+
+
 @pytest.mark.parametrize(
     "deprecated_in,removed_in,current_version,expected",
     [
