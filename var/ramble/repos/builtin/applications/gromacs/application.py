@@ -21,6 +21,7 @@ class Gromacs(ExecutableApplication):
 
     tags("molecular-dynamics", "hpc-benchmark")
 
+    version("2026.1", description="Version 2026.1 of Gromacs")
     version("2026.0", description="Version 2026.0 of Gromacs")
     version("2025.4", description="Version 2025.4 of Gromacs")
     version("2025.3", description="Version 2025.3 of Gromacs", preferred=True)
@@ -36,20 +37,156 @@ class Gromacs(ExecutableApplication):
     version("2024", description="Version 2024 of Gromacs")
     version("2019.6", description="Version 2019.6 of Gromacs")
 
+    variant(
+        "mpi",
+        default=True,
+        values=[True, False],
+        description="Enable external MPI support (disable for built-in thread-MPI)",
+    )
+
+    variant(
+        "cuda",
+        default=False,
+        values=[True, False],
+        description="CUDA support variant",
+    )
+
+    variant(
+        "nvhpc",
+        default=False,
+        values=[True, False],
+        description="Use NVIDIA HPC SDK compiler and bundled GPU-aware MPI",
+    )
+
+    variant(
+        "gpu_aware_mpi",
+        default=False,
+        values=[True, False],
+        description="Force GPU-aware MPI communication (requires +mpi +cuda)",
+    )
+
+    variant(
+        "cufftmp",
+        default=False,
+        values=[True, False],
+        description="Enable multi-GPU FFT support with cuFFTMp",
+    )
+
+    variant(
+        "nvshmem",
+        default=False,
+        values=[True, False],
+        description="Enable NVSHMEM support for NVIDIA GPUs",
+    )
+
+    with when("+nvhpc"):
+        conflict(
+            "~cuda",
+            msg="The nvhpc variant requires cuda to be enabled (+cuda)",
+        )
+
+    with when("+gpu_aware_mpi"):
+        conflict(
+            "~cuda",
+            msg="The gpu_aware_mpi variant requires cuda to be enabled (+cuda)",
+        )
+        conflict(
+            "~mpi",
+            msg="The gpu_aware_mpi variant requires external MPI (+mpi)",
+        )
+
+    with when("+cufftmp"):
+        conflict(
+            "~cuda",
+            msg="The cufftmp variant requires cuda to be enabled (+cuda)",
+        )
+        conflict(
+            "~mpi",
+            msg="The cufftmp variant requires external MPI (+mpi)",
+        )
+        conflict(
+            "application_version@:2021.99",
+            msg="cuFFTMp support requires GROMACS 2022 or newer",
+        )
+
+    with when("+nvshmem"):
+        conflict(
+            "~cuda",
+            msg="The nvshmem variant requires cuda to be enabled (+cuda)",
+        )
+        conflict(
+            "~mpi",
+            msg="The nvshmem variant requires external MPI (+mpi)",
+        )
+        conflict(
+            "+cufftmp",
+            msg="GROMACS NVSHMEM support conflicts with cuFFTMp (+cufftmp)",
+        )
+        conflict(
+            "application_version@:2023.99",
+            msg="NVSHMEM support requires GROMACS 2024 or newer",
+        )
+
     with when("package_manager_family=spack"):
 
-        define_compiler("gcc14", pkg_spec="gcc@14.2.0")
+        define_compiler(
+            "gcc14",
+            pkg_spec="gcc@14.2.0",
+            when=["~nvhpc"],
+        )
+
+        define_compiler(
+            "nvhpc",
+            pkg_spec="nvhpc +mpi",
+            compiler_spec="nvhpc",
+            when=["+nvhpc"],
+        )
 
         software_spec(
             "intel-mpi",
             pkg_spec="intel-oneapi-mpi@2021.17.2",
+            when=["+mpi", "~nvhpc"],
         )
 
-        with default_args(compiler="gcc14"):
-            software_spec(
-                "gromacs-{application::gromacs::version}",
-                pkg_spec="gromacs@{application::gromacs::version}",
-            )
+        software_spec(
+            "nvhpc-mpi",
+            pkg_spec="nvhpc +mpi",
+            when=["+mpi", "+nvhpc"],
+        )
+
+        _gromacs_base_name = "gromacs-{application::gromacs::version}"
+
+        for comp_when, comp_name, comp_suffix in (
+            ("~nvhpc", "gcc14", ""),
+            ("+nvhpc", "nvhpc", "-nvhpc"),
+        ):
+            with when(comp_when):
+                with default_args(compiler=comp_name):
+                    software_spec(
+                        f"{_gromacs_base_name}{comp_suffix}",
+                        pkg_spec="gromacs@{application::gromacs::version} "
+                        + "{application::variant::mpi} "
+                        + "{application::variant::cuda}",
+                        when=["~cufftmp", "~nvshmem"],
+                    )
+
+                    software_spec(
+                        f"{_gromacs_base_name}{comp_suffix}-cufftmp",
+                        pkg_spec="gromacs@{application::gromacs::version} "
+                        + "{application::variant::mpi} "
+                        + "{application::variant::cuda} "
+                        + "{application::variant::cufftmp}",
+                        when=["+cufftmp", "~nvshmem"],
+                    )
+
+                    software_spec(
+                        f"{_gromacs_base_name}{comp_suffix}-nvshmem",
+                        pkg_spec="gromacs@{application::gromacs::version} "
+                        + "{application::variant::mpi} "
+                        + "{application::variant::cuda} "
+                        + "{application::variant::nvshmem}",
+                        when=["~cufftmp", "+nvshmem"],
+                    )
 
     software_spec(
         "gromacs-2024.1",
@@ -72,22 +209,46 @@ class Gromacs(ExecutableApplication):
         use_mpi=False,
         output_capture=OUTPUT_CAPTURE.ALL,
     )
-    executable(
-        "execute-gen",
+    _mdrun_base_template = (
         "{mdrun} {notunepme} -dlb {dlb} "
-        + "{verbose} -resetstep {resetstep} -nsteps {nsteps} "
-        + "-s exp_input.tpr {additional_args}",
-        use_mpi=True,
-        output_capture=OUTPUT_CAPTURE.ALL,
+        + "{verbose} -resetstep {resetstep} -nsteps {nsteps} {nstlist_args} "
+        + "-s {tpr_input} {nb_offload} {pme_offload} "
+        + "{bonded_offload} {update_offload} {ntmpi_args} "
+        + "{ntomp_args} {pin_args} {confout_args} {additional_args}"
     )
-    executable(
-        "execute",
-        "{mdrun} {notunepme} -dlb {dlb} "
-        + "{verbose} -resetstep {resetstep} -nsteps {nsteps} "
-        + "-s {input_path} {additional_args}",
-        use_mpi=True,
-        output_capture=OUTPUT_CAPTURE.ALL,
+    _execute_gen_template = _mdrun_base_template.replace(
+        "{tpr_input}", "exp_input.tpr"
     )
+    _execute_template = _mdrun_base_template.replace(
+        "{tpr_input}", "{input_path}"
+    )
+
+    with when("+mpi"):
+        executable(
+            "execute-gen",
+            _execute_gen_template,
+            use_mpi=True,
+            output_capture=OUTPUT_CAPTURE.ALL,
+        )
+        executable(
+            "execute",
+            _execute_template,
+            use_mpi=True,
+            output_capture=OUTPUT_CAPTURE.ALL,
+        )
+    with when("~mpi"):
+        executable(
+            "execute-gen",
+            _execute_gen_template,
+            use_mpi=False,
+            output_capture=OUTPUT_CAPTURE.ALL,
+        )
+        executable(
+            "execute",
+            _execute_template,
+            use_mpi=False,
+            output_capture=OUTPUT_CAPTURE.ALL,
+        )
 
     input_file(
         "water_gmx50_bare",
@@ -226,11 +387,137 @@ class Gromacs(ExecutableApplication):
             "water_33m",
         ],
     )
+    _configurable_electrostatics_workloads = [
+        "water_gmx50",
+        "water_bare",
+    ]
+    _pme_only_workloads = [
+        "hecbiosim",
+        "benchpep",
+        "benchpep_h",
+        "benchmem",
+        "benchrib",
+        "stmv_pme",
+        "rnase_cubic",
+        "ion_channel",
+        "adh_dodec",
+        "water_33m",
+    ]
+    workload_group(
+        "pme_workloads",
+        workloads=_configurable_electrostatics_workloads + _pme_only_workloads,
+    )
+    workload_group(
+        "gpu_bonded_workloads",
+        workloads=[
+            "lignocellulose",
+            "hecbiosim",
+            "benchpep",
+            "benchpep_h",
+            "benchmem",
+            "benchrib",
+            "stmv_rf",
+            "stmv_pme",
+            "rnase_cubic",
+            "ion_channel",
+            "adh_dodec",
+        ],
+    )
+    workload_group(
+        "gpu_update_workloads",
+        workloads=[
+            "water_gmx50",
+            "water_bare",
+            "hecbiosim",
+            "benchpep_h",
+            "benchmem",
+            "benchrib",
+            "stmv_rf",
+            "stmv_pme",
+            "rnase_cubic",
+            "ion_channel",
+            "adh_dodec",
+            "water_33m",
+        ],
+    )
 
     workload_variable(
-        "additional_args",
+        "nb_offload",
+        default="",
+        description="Nonbonded force offload flag for mdrun",
+        workload_group="all_workloads",
+    )
+    workload_variable(
+        "npme",
+        default="1",
+        description="Number of separate PME ranks for mdrun",
+        workload_group="pme_workloads",
+    )
+    workload_variable(
+        "pme_offload",
+        default="",
+        description="PME long-range electrostatics offload flag for mdrun",
+        workload_group="all_workloads",
+    )
+    workload_variable(
+        "bonded_offload",
+        default="",
+        description="Bonded interactions offload flag for mdrun",
+        workload_group="all_workloads",
+    )
+    workload_variable(
+        "update_offload",
+        default="",
+        description="Integration and constraints update offload flag for mdrun",
+        workload_group="all_workloads",
+    )
+    workload_variable(
+        "nstlist",
+        default="300",
+        description="Pair-list update frequency (steps) when offloading to GPU",
+        workload_group="all_workloads",
+    )
+    workload_variable(
+        "nstlist_args",
+        default="",
+        description="Pair-list update interval flag for mdrun",
+        workload_group="all_workloads",
+    )
+    workload_variable(
+        "ntmpi",
+        default="{n_ranks}",
+        description="Number of thread-MPI ranks for mdrun when ~mpi is used",
+        workload_group="all_workloads",
+    )
+    workload_variable(
+        "ntmpi_args",
+        default="",
+        description="Thread-MPI rank flag for mdrun",
+        workload_group="all_workloads",
+    )
+    workload_variable(
+        "confout_args",
         default="-noconfout",
-        description="Additiaonl Exec Args",
+        values=["", "-noconfout"],
+        description="Control whether mdrun writes confout.gro at the end of a run",
+        workload_group="all_workloads",
+    )
+    workload_variable(
+        "pin_args",
+        default="",
+        description="Thread pinning flag for mdrun (e.g., '-pin on', '-pin off', '-pin auto')",
+        workload_group="all_workloads",
+    )
+    workload_variable(
+        "ntomp_args",
+        default="",
+        description="OpenMP threads per rank flag for mdrun (e.g., '-ntomp {n_threads}')",
+        workload_group="all_workloads",
+    )
+    workload_variable(
+        "additional_args",
+        default="",
+        description="Additional extra mdrun arguments",
         workload_group="all_workloads",
     )
     workload_variable(
@@ -270,11 +557,15 @@ class Gromacs(ExecutableApplication):
         description="Set to empty string to run without verbose mode",
         workload_group="all_workloads",
     )
+    # Keep `-notunepme` by default (including on GPUs) to avoid fatal
+    # PME-tuning vs. `-resetstep` aborts on shorter runs or high-throughput
+    # GPUs; unset (`notunepme: ''`) in workspace configs for long
+    # performance-tuned runs.
     workload_variable(
         "notunepme",
         default="-notunepme",
         values=["", "-notunepme"],
-        description="Whether to set -notunepme for mdrun",
+        description="Disable PME auto-tuning by default (set empty string to enable tuning on long runs)",
         workload_group="all_workloads",
     )
     workload_variable(
@@ -284,6 +575,163 @@ class Gromacs(ExecutableApplication):
         description="Whether to use dynamic load balancing for mdrun",
         workload_group="all_workloads",
     )
+
+    with when("~mpi"):
+        workload_variable(
+            "gmx",
+            default="gmx",
+            description="Name of the thread-MPI gromacs binary",
+            workload_group="all_workloads",
+        )
+        workload_variable(
+            "ntmpi_args",
+            default="-ntmpi {ntmpi}",
+            description="Pass thread-MPI rank count to mdrun",
+            workload_group="all_workloads",
+        )
+
+    with when("+cuda"):
+        workload_variable(
+            "nb_offload",
+            default="-nb gpu",
+            description="Offload nonbonded short-range forces to GPU",
+            workload_group="all_workloads",
+        )
+        # Split pme_offload by MPI mode (+mpi checks n_ranks; ~mpi thread-MPI
+        # checks ntmpi) and guard water_gmx50 / water_bare on type == 'pme' so
+        # Reaction-Field (type: rf) inputs do not receive -pme gpu / -npme.
+        with when("+mpi"):
+            workload_variable(
+                "pme_offload",
+                default=(
+                    "{({n_ranks} > 1 and '-pme gpu -npme {npme}') "
+                    "or '-pme gpu'}"
+                ),
+                description="Offload PME long-range electrostatics to GPU",
+                workloads=_pme_only_workloads,
+            )
+            workload_variable(
+                "pme_offload",
+                default=(
+                    "{('{type}' == 'pme' and (({n_ranks} > 1 and "
+                    "'-pme gpu -npme {npme}') or '-pme gpu')) or ''}"
+                ),
+                description="Offload PME long-range electrostatics to GPU when type is pme",
+                workloads=_configurable_electrostatics_workloads,
+            )
+        with when("~mpi"):
+            workload_variable(
+                "pme_offload",
+                default=(
+                    "{({ntmpi} > 1 and '-pme gpu -npme {npme}') "
+                    "or '-pme gpu'}"
+                ),
+                description="Offload PME long-range electrostatics to GPU",
+                workloads=_pme_only_workloads,
+            )
+            workload_variable(
+                "pme_offload",
+                default=(
+                    "{('{type}' == 'pme' and (({ntmpi} > 1 and "
+                    "'-pme gpu -npme {npme}') or '-pme gpu')) or ''}"
+                ),
+                description="Offload PME long-range electrostatics to GPU when type is pme",
+                workloads=_configurable_electrostatics_workloads,
+            )
+        workload_variable(
+            "bonded_offload",
+            default="-bonded gpu",
+            description="Offload bonded interactions to GPU",
+            workload_group="gpu_bonded_workloads",
+        )
+        # -update gpu was introduced in GROMACS 2020 and is not supported by 2019.6
+        with when("application_version@2020:"):
+            workload_variable(
+                "update_offload",
+                default="-update gpu",
+                description="Offload integration and constraints to GPU",
+                workload_group="gpu_update_workloads",
+            )
+        workload_variable(
+            "nsteps",
+            default=str(50000),
+            description="Simulation steps for GPU execution",
+            workload_group="all_workloads",
+        )
+        workload_variable(
+            "dlb",
+            default="no",
+            values=["yes", "no", "auto"],
+            description="Disable dynamic load balancing by default on GPUs",
+            workload_group="all_workloads",
+        )
+        workload_variable(
+            "nstlist_args",
+            default="-nstlist {nstlist}",
+            description="Set pair-list update interval for GPU execution",
+            workload_group="all_workloads",
+        )
+        workload_variable(
+            "pin_args",
+            default="-pin on",
+            description="Set empty or '-pin off' when scheduler handles CPU binding (e.g., srun --cpu-bind)",
+            workload_group="all_workloads",
+        )
+        workload_variable(
+            "ntomp_args",
+            default="-ntomp {n_threads}",
+            description="Explicitly pass OpenMP thread count per rank on GPUs",
+            workload_group="all_workloads",
+        )
+
+        # Direct GPU communication is enabled by default in GROMACS 2025+
+        # (disabled with GMX_DISABLE_DIRECT_GPU_COMM).
+        with when("application_version@2024:2024.6"):
+            environment_variable(
+                "GMX_ENABLE_DIRECT_GPU_COMM",
+                value="1",
+                description="Enable direct GPU-GPU communication",
+                workload_group="all_workloads",
+            )
+        # NVHPC bundles a GPU-aware MPI (`nvhpc +mpi`), so enable
+        # GMX_FORCE_GPU_AWARE_MPI automatically under +mpi +nvhpc.
+        # For other GPU-aware MPI stacks, users can opt in via +gpu_aware_mpi.
+        with when("+mpi"):
+            with when("+nvhpc"):
+                environment_variable(
+                    "GMX_FORCE_GPU_AWARE_MPI",
+                    value="1",
+                    description="Force GPU-aware MPI communication with NVHPC MPI",
+                    workload_group="all_workloads",
+                    when=["~gpu_aware_mpi"],
+                )
+
+    with when("+gpu_aware_mpi"):
+        environment_variable(
+            "GMX_FORCE_GPU_AWARE_MPI",
+            value="1",
+            description="Force GPU-aware MPI communication",
+            workload_group="all_workloads",
+        )
+
+    with when("+cufftmp"):
+        # Note: `npme` defaults to 1 (safe when n_ranks == 2, since mdrun requires
+        # n_ranks > npme). To actually decompose PME across multiple GPUs with
+        # cuFFTMp (e.g., n_ranks >= 4), override `npme` to >= 2.
+        environment_variable(
+            "GMX_GPU_PME_DECOMPOSITION",
+            value="1",
+            description="Enable multi-GPU PME decomposition with cuFFTMp",
+            workload_group="pme_workloads",
+        )
+
+    with when("+nvshmem"):
+        environment_variable(
+            "GMX_ENABLE_NVSHMEM",
+            value="1",
+            description="Enable NVSHMEM for GPU communication",
+            workload_group="all_workloads",
+        )
 
     workload_variable(
         "size",
@@ -470,3 +918,62 @@ class Gromacs(ExecutableApplication):
             units="",
             fom_type=FomType.CATEGORY,
         )
+
+    with when("+cuda"):
+        cuda_info_foms = (
+            "CUDA compiler",
+            "CUDA compiler flags",
+            "CUDA targets",
+            "CUDA driver",
+            "CUDA runtime",
+            "NVSHMEM",
+        )
+        for fom in cuda_info_foms:
+            figure_of_merit(
+                name=fom,
+                fom_regex=rf"\s*{fom}:\s*(?P<fom_value>.*)",
+                group_name="fom_value",
+                units="",
+                fom_type=FomType.INFO,
+            )
+
+    success_criteria(
+        "Performance Reported",
+        mode="fom_comparison",
+        fom_name="Nanosecs per day",
+        formula="float({value}) > 0",
+    )
+
+    # Reject any fatal error emitted by gmx mdrun / grompp (gmx_fatal,
+    # GromacsException, and GMX_ASSERT all invoke printFatalErrorFooter()).
+    # Leading `.*` handles MPI/Slurm rank prefixes (e.g., `srun --label`)
+    # since Ramble's string success_criteria uses re.match().
+    success_criteria(
+        "No GROMACS Fatal Error",
+        mode="string",
+        anti_match=(
+            r".*For more information and tips for troubleshooting,"
+            r" please check the GROMACS"
+        ),
+    )
+
+    @property
+    def selected_environment_variables(self):
+        """Omit GMX_GPU_PME_DECOMPOSITION for non-PME water workloads.
+
+        Ramble `when` conditions only match variants (not `workload_variable`s
+        such as `type`), and GROMACS enables `GMX_GPU_PME_DECOMPOSITION`
+        whenever it is defined in the environment (even if set to "" or "0").
+        Filtering it here avoids exporting it for Reaction-Field (`type: rf`)
+        runs of `water_gmx50` and `water_bare`.
+        """
+        env_vars = super().selected_environment_variables.copy()
+        if (
+            "GMX_GPU_PME_DECOMPOSITION" in env_vars
+            and getattr(self, "expander", None) is not None
+            and self.expander.expand_var_name("workload_name")
+            in self._configurable_electrostatics_workloads
+            and self.expander.expand_var_name("type") != "pme"
+        ):
+            env_vars.pop("GMX_GPU_PME_DECOMPOSITION", None)
+        return env_vars
