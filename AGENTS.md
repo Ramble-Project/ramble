@@ -100,12 +100,15 @@ Ramble is extensible through user-defined objects. These objects are Python clas
     *   **Modifiers:** Allow for systematic alterations to application configurations or execution parameters.
     *   **Package Managers:** Interfaces to software installation tools like Spack, EESSI, etc.
     *   **Workflow Managers:** Interfaces to batch systems or workflow tools (e.g., Slurm, LSF).
-    These types, and their base classes, are enumerated in `lib/ramble/ramble/repository.py` within the `ObjectTypes` Enum.
+    These types—plus `utilities`, `systems`, `platforms`, and base classes—are enumerated in `ObjectTypes` in `lib/ramble/ramble/object_types.py` (re-exported by `lib/ramble/ramble/repository.py`).
 *   **Ramble Definition Language:** Ramble uses a set of Python classes and decorators to define the structure and attributes of each object type. These are implemented in the `lib/ramble/ramble/language` directory. This includes files like:
     *   `application_language.py`
     *   `modifier_language.py`
     *   `package_manager_language.py`
     *   `workflow_manager_language.py`
+    *   `utility_language.py`
+    *   `system_language.py`
+    *   `platform_language.py`
     *   `shared_language.py`
     These modules define the valid keywords, sections, and expected types for the object definition classes.
 *   **Developer Guides:** Ramble provides guides for creating new definitions:
@@ -120,7 +123,7 @@ New definitions are typically placed in a user-created repository and added to t
 
 This section provides a practical guide for creating a new Ramble application definition by focusing on the key patterns and concepts.
 
-1.  **Repository Structure**: To determine the correct directory structure for a custom definition, inspect the `ObjectTypes` Enum in `lib/ramble/ramble/repository.py`. This enum defines the valid object types (e.g., `APPLICATIONS`, `MODIFIERS`). The value of each enum member (e.g., `'applications'`) is the name of the required subdirectory within a repository. Each specific definition should then be placed in its own directory inside that subdirectory. For example, a new application would be located at `my-repo/applications/my-app-name/application.py`.
+1.  **Repository Structure**: To determine the correct directory structure for a custom definition, inspect `ObjectTypes` and `type_definitions` in `lib/ramble/ramble/object_types.py`. The enum defines the valid object types (e.g., `applications`, `modifiers`), and each member's name (matching `dir_name` in `type_definitions`, e.g., `'applications'`) is the required subdirectory within a repository. Each specific definition should then be placed in its own directory inside that subdirectory. For example, a new application would be located at `my-repo/applications/my-app-name/application.py`.
 
 2.  **The Definition File**: The definition file (e.g., `application.py`) contains a Python class that inherits from a base class. There are two categories of base definitions to be aware of:
     *   **Fundamental Base Classes**: These are the abstract building blocks for new definitions (e.g., `executable-application`, `basic-modifier`). This is the most common starting point for creating a new definition from scratch. You can discover them by running:
@@ -171,9 +174,7 @@ This section provides a practical guide for creating a new Ramble application de
     *   [Command Reference](https://ramble.readthedocs.io/en/latest/command_index.html)
 *   **Examples:** The [examples directory](https://github.com/Ramble-Project/ramble/tree/develop/examples) in the GitHub repo contains many example configuration files.
 
-## Common Tasks & Questions
-
-### Running a Simple Test Experiment
+## Running a Simple Test Experiment
 
 This workflow details how to create a workspace, configure it for a single experiment with a specific workload, and then run and analyze the experiment. This is a common task for quickly testing the Ramble environment.
 
@@ -221,7 +222,7 @@ This workflow details how to create a workspace, configure it for a single exper
 
 ## Guidance for AI Agents
 
-*   Use the official Ramble documentation (and `examples/` in this repo) as the primary source of truth for Ramble questions, and the Spack documentation for Spack-specific software questions.
+* Use the official Ramble documentation (and `examples/` in this repo) as the primary source of truth for Ramble questions, and the Spack documentation for Spack-specific software questions.
 * Encourage users to provide their Ramble configuration files and any error messages for debugging.
 * When making Python code changes, consult `bin/ramble` to determine the officially supported Python versions.
 * Ensure all Python code is compatible with the full range of supported versions. Avoid using APIs that have been deprecated or removed in newer Python versions. When necessary, use feature detection (`hasattr`) or version checks (`sys.version_info`) to maintain broad compatibility.
