@@ -388,8 +388,11 @@ def test_compiler_in_environment_warns(request, mutable_mock_workspace_path, cap
         assert "Package: basic, Compiler: test_comp" in captured.err
 
 
-def test_is_used_property(request, mutable_mock_workspace_path):
-    ws_name = request.node.name
+@pytest.mark.parametrize(
+    "pm_name", ["spack", "spack-lightweight", "environment-modules", "user-managed"]
+)
+def test_is_used_property(pm_name, mutable_mock_workspace_path):
+    ws_name = f"test_is_used_{pm_name}"
     workspace("create", ws_name)
 
     with ramble.workspace.read(ws_name) as ws:
@@ -407,11 +410,10 @@ def test_is_used_property(request, mutable_mock_workspace_path):
         assert pkg_template.is_used is False
 
         # Render environment
+        pm = _get_package_manager(pm_name)
         variables = {}
         env_expander = ramble.expander.Expander(variables, None)
-        rendered_env = software_environments.render_environment(
-            "basic", env_expander, _get_package_manager()
-        )
+        rendered_env = software_environments.render_environment("basic", env_expander, pm)
         rendered_pkg = rendered_env._packages[0]
 
         # Verify rendered packages/envs are initially not used
@@ -419,7 +421,7 @@ def test_is_used_property(request, mutable_mock_workspace_path):
         assert rendered_pkg.is_used is False
 
         # Mark environment as used and verify propagation
-        software_environments.use_environment(_get_package_manager(), "basic")
+        software_environments.use_environment(pm, "basic")
         assert rendered_env.is_used is True
         assert rendered_pkg.is_used is True
         assert env_template.is_used is True
@@ -492,3 +494,37 @@ def test_build_experiment_set_check_environments_flag(
         assert (
             "Software environment 'completely-undefined-env' was auto-constructed" in captured.err
         )
+
+
+def test_transitive_compiler_specs_chain(make_workspace_from_config):
+    config_str = """
+ramble:
+  software:
+    packages:
+      comp_c:
+        pkg_spec: 'gcc@9'
+      comp_b:
+        pkg_spec: 'gcc@11'
+        compiler: comp_c
+      comp_a:
+        pkg_spec: 'llvm@16'
+        compiler: comp_b
+      app_pkg:
+        pkg_spec: 'app@1.0'
+        compiler: comp_a
+    environments:
+      test_env:
+        packages:
+        - app_pkg
+"""
+    ws, _ = make_workspace_from_config(config_str, activate=True)
+    software_envs = ramble.software_environments.SoftwareEnvironments(ws)
+    pm = _get_package_manager("spack")
+    expander = ramble.expander.Expander({}, None)
+    rendered_env = software_envs.render_environment("test_env", expander, pm)
+    software_envs.define_compiler_packages(rendered_env, expander)
+
+    specs = [
+        pkg_spec for pkg_spec, _ in software_envs.compiler_specs_for_environment(rendered_env)
+    ]
+    assert specs == ["gcc@9", "gcc@11 %gcc@9", "llvm@16 %gcc@11"]

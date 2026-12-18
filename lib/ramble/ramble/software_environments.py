@@ -762,7 +762,7 @@ class SoftwareEnvironments:
             env_name (str): Name of the rendered environment to mark as used
         """
 
-        pm_name = package_manager.spec_prefix
+        pm_name = package_manager.name
         if pm_name in self._rendered_environments:
             if env_name in self._rendered_environments[pm_name]:
                 self._rendered_environments[pm_name][env_name].mark_used()
@@ -916,8 +916,10 @@ class SoftwareEnvironments:
 
                 while cur_compiler and cur_compiler not in dep_compilers:
                     dep_compilers.append(cur_compiler)
-                    if isinstance(comp_pkg, RenderedPackage) and comp_pkg.compiler:
-                        cur_compiler = self._rendered_packages[pm_name][comp_pkg.compiler].name
+                    comp_pkg = self._rendered_packages[pm_name][cur_compiler]
+                    cur_compiler = (
+                        comp_pkg.compiler if isinstance(comp_pkg, RenderedPackage) else ""
+                    )
 
         for comp in reversed(root_compilers + dep_compilers):
             comp_pkg = self._rendered_packages[pm_name][comp]
@@ -961,7 +963,7 @@ class SoftwareEnvironments:
             package_manager: Package manager from the experiment
         """
 
-        pm_name = package_manager.spec_prefix
+        pm_name = package_manager.name
 
         if spec.name not in self._package_templates:
             template_package = TemplatePackage(spec.name, spec.to_dict())
@@ -973,7 +975,7 @@ class SoftwareEnvironments:
         rendered_package = template_package.render_package(expander, package_manager)
         rendered_package.injected = True
 
-        if rendered_package.name not in self._rendered_packages:
+        if rendered_package.name not in self._rendered_packages[pm_name]:
             template_package.add_rendered_package(
                 rendered_package, self._rendered_packages, pm_name
             )
