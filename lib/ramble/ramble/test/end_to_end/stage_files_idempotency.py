@@ -90,13 +90,10 @@ def test_stage_files_idempotent_rerun(mock_applications, workspace_name, tmp_pat
         workspace("setup", global_args=global_args)
 
         on(global_args=global_args)
-        staged_overlay = os.path.join(run_dir, "staged_overlay")
-        staged_replace = os.path.join(run_dir, "staged_replace")
-        assert os.path.exists(os.path.join(staged_replace, "run_artifact.txt"))
-        with open(os.path.join(staged_overlay, "extra.txt"), "w", encoding="utf-8") as f:
+        staged_dir = os.path.join(run_dir, "staged_dir")
+        assert os.path.exists(os.path.join(staged_dir, "run_artifact.txt"))
+        with open(os.path.join(staged_dir, "extra.txt"), "w", encoding="utf-8") as f:
             f.write("keep")
-        with open(os.path.join(staged_replace, "stale.txt"), "w", encoding="utf-8") as f:
-            f.write("stale")
 
         # Update upstream read-only file before Run 2
         os.chmod(ro_sub, 0o755)
@@ -107,16 +104,10 @@ def test_stage_files_idempotent_rerun(mock_applications, workspace_name, tmp_pat
 
         on(global_args=global_args)
 
-        # Default overlay: no nested upstream_dir/, updated ro.txt, extra.txt preserved
-        assert not os.path.exists(os.path.join(staged_overlay, "upstream_dir"))
-        assert os.path.exists(os.path.join(staged_overlay, "extra.txt"))
-        with open(os.path.join(staged_overlay, "ro_sub", "ro.txt"), encoding="utf-8") as f:
-            assert f.read() == "v2"
-
-        # Explicit replace=True: no nested upstream_dir/, stale.txt removed, updated ro.txt
-        assert not os.path.exists(os.path.join(staged_replace, "upstream_dir"))
-        assert not os.path.exists(os.path.join(staged_replace, "stale.txt"))
-        with open(os.path.join(staged_replace, "ro_sub", "ro.txt"), encoding="utf-8") as f:
+        # Overlay: no nested upstream_dir/, updated ro.txt, extra.txt preserved
+        assert not os.path.exists(os.path.join(staged_dir, "upstream_dir"))
+        assert os.path.exists(os.path.join(staged_dir, "extra.txt"))
+        with open(os.path.join(staged_dir, "ro_sub", "ro.txt"), encoding="utf-8") as f:
             assert f.read() == "v2"
 
         # Glob into {experiment_run_dir} preserved execute_experiment and RESTART/

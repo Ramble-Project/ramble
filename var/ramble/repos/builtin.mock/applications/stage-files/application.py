@@ -13,24 +13,16 @@ class StageFiles(ExecutableApplication):
     name = "stage-files"
 
     stage_files(
-        name="stage-dir-overlay",
+        name="stage-dir",
         src="{src_dir}",
-        dst="{experiment_run_dir}/staged_overlay",
+        dst="{experiment_run_dir}/staged_dir",
         method="cp",
-    )
-    stage_files(
-        name="stage-dir-replace",
-        src="{src_dir}",
-        dst="{experiment_run_dir}/staged_replace",
-        method="cp",
-        replace=True,
     )
     stage_files(
         name="stage-glob",
         src="{glob_dir}/*",
         dst="{experiment_run_dir}",
         method="cp",
-        into_dir=True,
     )
     stage_files(
         name="stage-single-glob",
@@ -46,14 +38,13 @@ class StageFiles(ExecutableApplication):
     )
     executable(
         "execute",
-        template="touch {experiment_run_dir}/staged_replace/run_artifact.txt",
+        template="touch {experiment_run_dir}/staged_dir/run_artifact.txt",
     )
 
     workload(
         "test",
         executables=[
-            "stage-dir-overlay",
-            "stage-dir-replace",
+            "stage-dir",
             "stage-glob",
             "stage-single-glob",
             "stage-link",

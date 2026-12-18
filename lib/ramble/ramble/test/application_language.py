@@ -527,12 +527,11 @@ def test_workload_variable_requires_workload():
         app.workload_variable("test_var", default="x", description="Test var", when=["+foo"])
 
 
-def _expected_stage_cmd(src, dst, method="cp", extra=""):
+def _expected_stage_cmd(src, dst, method="cp"):
     script = "{workspace_shared}/utilities/_ramble_stager.py"
-    flag = f" {extra}" if extra else ""
     return (
         f'python3 "{script}" --method {method} '
-        f'--dst "{dst}" --run-dir "{{experiment_run_dir}}"{flag} -- {src}'
+        f'--dst "{dst}" --run-dir "{{experiment_run_dir}}" -- {src}'
     )
 
 
@@ -549,9 +548,7 @@ def test_stage_files_directive_no_dst():
 
         assert "stage-files" in app_inst.executables[frozenset()]
         exec = app_inst.executables[frozenset()]["stage-files"]
-        assert exec.template == [
-            _expected_stage_cmd("src", "{experiment_run_dir}/.", extra="--into-dir")
-        ]
+        assert exec.template == [_expected_stage_cmd("src", "{experiment_run_dir}/.")]
 
 
 def test_stage_files_directive_stages():
@@ -591,52 +588,6 @@ def test_stage_files_directive_overwrite():
         app_inst.stage_files(src="src2", dst="c/d")
         exec = app_inst.executables[frozenset()]["stage-files"]
         assert exec.template == [_expected_stage_cmd("src2", "c/d")]
-
-
-@pytest.mark.parametrize(
-    "src,dst,kwargs,extra",
-    [
-        ("src", ".", {}, "--into-dir"),
-        ("src", "{experiment_run_dir}", {}, "--into-dir"),
-        ("src", "dir/", {}, "--into-dir"),
-        ("src", "dir/.", {}, "--into-dir"),
-        ("src/*", "dir/.", {}, "--into-dir"),
-        ("src/*", "{scratch_dir}", {"into_dir": True}, "--into-dir"),
-        ("system/decomposeParDict.*", "system/decomposeParDict", {}, ""),
-        ("0.orig", "0", {}, ""),
-        ("0.orig", "0", {"into_dir": False}, "--no-into-dir"),
-        ("0.orig", "0", {"replace": True}, "--replace"),
-        ("0.orig", "0", {"into_dir": False, "replace": True}, "--no-into-dir --replace"),
-    ],
-)
-def test_stage_files_directive_dst_flags(src, dst, kwargs, extra):
-    class TestApp(ExecutableApplication):  # noqa: F405
-        name = "test-app"
-
-    app_inst = TestApp("/not/a/path")
-    app_inst.stage_files(src=src, dst=dst, method="cp", **kwargs)
-    exec = app_inst.executables[frozenset()]["stage-files"]
-    assert exec.template == [_expected_stage_cmd(src, dst, extra=extra)]
-
-
-@pytest.mark.parametrize(
-    "dst,kwargs",
-    [
-        ("dir", {"into_dir": True, "replace": True}),
-        ("dir/", {"replace": True}),
-        ("dir/.", {"replace": True}),
-        (None, {"replace": True}),
-        (None, {"into_dir": False}),
-        ("dir/", {"into_dir": False}),
-    ],
-)
-def test_stage_files_directive_invalid_into_dir_replace(dst, kwargs):
-    class TestApp(ExecutableApplication):  # noqa: F405
-        name = "test-app"
-
-    app_inst = TestApp("/not/a/path")
-    with pytest.raises(DirectiveError):
-        app_inst.stage_files(src="src", dst=dst, method="cp", **kwargs)
 
 
 @pytest.mark.parametrize(

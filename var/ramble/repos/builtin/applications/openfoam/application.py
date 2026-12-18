@@ -42,7 +42,7 @@ class Openfoam(OpenfoamBase):
         redirect="{experiment_run_dir}/log.surfaceFeatures",
     )
 
-    stage_files(name="stage_0", src="0.orig", dst="0", replace=True)
+    stage_files(name="stage_0", src="0.orig", dst="0")
     stage_files(
         name="stage_0",
         src="system/decomposeParDict.*",

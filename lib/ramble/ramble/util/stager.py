@@ -31,40 +31,10 @@ def get_stager_script():
         return f.read()
 
 
-def resolve_into_dir(dst, into_dir=None):
-    """Return True when staging should place sources inside directory ``dst``."""
-    if dst is None:
-        if into_dir is False:
-            raise ValueError("into_dir=False requires an explicit dst.")
-        return True
-
-    inferred = dst in (".", "..", "./", "{experiment_run_dir}") or dst.endswith(("/", "/.", "/.."))
-    if into_dir is None:
-        return inferred
-    if into_dir is False and inferred:
-        raise ValueError(f"into_dir=False conflicts with directory-style destination '{dst}'.")
-    return bool(into_dir)
-
-
-def build_stage_command(src, dst, method, into_dir=None, replace=False):
+def build_stage_command(src, dst, method):
     """Build the shell command invoking the stager helper for a single pair."""
-    use_into_dir = resolve_into_dir(dst, into_dir=into_dir)
-    if use_into_dir and replace:
-        raise ValueError("replace=True cannot be used when staging into an enclosing directory.")
-
     target_dst = "{experiment_run_dir}/." if dst is None else dst
-    script_path = get_stager_exec_path()
-    parts = [
-        f'python3 "{script_path}"',
-        f"--method {method}",
-        f'--dst "{target_dst}"',
-        '--run-dir "{experiment_run_dir}"',
-    ]
-    if use_into_dir:
-        parts.append("--into-dir")
-    elif into_dir is False:
-        parts.append("--no-into-dir")
-    if replace:
-        parts.append("--replace")
-    parts.append(f"-- {src}")
-    return " ".join(parts)
+    return (
+        f'python3 "{get_stager_exec_path()}" --method {method} '
+        f'--dst "{target_dst}" --run-dir "{{experiment_run_dir}}" -- {src}'
+    )

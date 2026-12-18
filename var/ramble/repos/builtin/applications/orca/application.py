@@ -47,8 +47,7 @@ class Orca(ExecutableApplication):
     stage_files(
         name="stage-input",
         src=os.path.join("{input_path}", "*"),
-        dst="{scratch_dir}",
-        into_dir=True,
+        dst=os.path.join("{scratch_dir}", "."),
     )
 
     # The only way to configure total ranks launched is by changing the PAL nprocs keyword
