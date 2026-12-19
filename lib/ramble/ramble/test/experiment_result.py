@@ -120,15 +120,15 @@ def test_experiment_result_get_newest_experiment_file(tmpdir):
 
     with open(file1, "w", encoding="utf-8") as f:
         f.write("test")
-    os.utime(file1, (1000, 1000))
+    base_mtime = os.path.getmtime(file1)
 
     with open(file2, "w", encoding="utf-8") as f:
         f.write("test")
-    os.utime(file2, (2000, 2000))
+    os.utime(file2, (base_mtime + 10, base_mtime + 10))
 
     with open(ramble_file, "w", encoding="utf-8") as f:
         f.write("test")
-    os.utime(ramble_file, (3000, 3000))
+    os.utime(ramble_file, (base_mtime + 20, base_mtime + 20))
 
     # Test that the newest file is found correctly
     newest_file, _ = get_newest_experiment_file(str(experiment_dir))
