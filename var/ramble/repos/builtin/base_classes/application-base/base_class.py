@@ -3120,6 +3120,18 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
                 if workspace.check_cache(input_tuple):
                     continue
 
+                # Skip inputs that are already staged on disk
+                fetcher = input_conf["fetcher"]
+                input_metadata = {
+                    "url": fetcher.url,
+                    "digest": fetcher.digest,
+                    "expand": bool(input_conf["expand"]),
+                    "extension": input_conf["extension"],
+                }
+                if workspace.input_cache.check(input_path, input_metadata):
+                    workspace.add_to_cache(input_tuple)
+                    continue
+
                 mirror_paths = ramble.mirror.mirror_archive_paths(
                     input_conf["fetcher"], os.path.join(self.name, input_file)
                 )
@@ -3150,6 +3162,16 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
                                     ramble.util.compression.DECOMPRESSION_ERRORS
                                 ):
                                     pass
+
+                            target_path = (
+                                input_path
+                                if input_conf["expand"]
+                                else stage.archive_file
+                            )
+                            workspace.input_cache.update(
+                                input_path, target_path, input_metadata
+                            )
+
                         except ramble.fetch_strategy.FetchError as e:
                             logger.all_msg(
                                 f"Failed fetching input {input_file} in application {self.name}"

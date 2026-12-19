@@ -32,6 +32,7 @@ import ramble.schema.workspace
 import ramble.software_environments
 import ramble.spec
 import ramble.success_criteria
+import ramble.util.file_state_cache
 import ramble.util.hashing
 import ramble.util.install_cache
 import ramble.util.lock as lk
@@ -110,6 +111,7 @@ LICENSES_FILE_NAME = "licenses.yaml"
 METADATA_FILE_NAME = "workspace_metadata.yaml"
 INVENTORY_FILE_NAME = "ramble_inventory.json"
 STATUS_FILE_NAME = "ramble_status.json"
+INPUT_CACHE_FILE_NAME = "ramble_input_cache.json"
 
 WORKSPACE_ALL_EXPERIMENTS_FILE = "all_experiments"
 
@@ -617,6 +619,11 @@ class Workspace:
         self.config_sections = {}
 
         self.install_cache = ramble.util.install_cache.SetCache()
+
+        # Persistent cache tracking staged inputs on disk
+        self.input_cache = ramble.util.file_state_cache.FileStateCache(
+            self.input_dir, INPUT_CACHE_FILE_NAME
+        )
 
         # A per-package_manager, per-env_path dict mapping package spec to its
         # install prefix: {pkg_man: {env_path: {pkg_spec: path_info}}}.
