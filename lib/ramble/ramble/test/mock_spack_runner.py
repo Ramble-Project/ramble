@@ -30,7 +30,7 @@ class MockSpackRunner:
         self.dry_run = False
         self.env_contents = []
         self.configs = []
-        self._stage_dirs = set()
+        self._stage_dirs = {}
 
     def set_env(self, env_path, require_exists=True):
         self.env_path = env_path
@@ -106,8 +106,9 @@ class MockSpackRunner:
         return []
 
     def create_stage_env(self):
-        tmp_path = tempfile.mkdtemp()
-        self._stage_dirs.add(tmp_path)
+        tmp_dir = tempfile.TemporaryDirectory()
+        tmp_path = tmp_dir.name
+        self._stage_dirs[tmp_path] = tmp_dir
         spack_yaml = os.path.join(tmp_path, "spack.yaml")
         with open(spack_yaml, "w", encoding="utf-8") as f:
             f.write("spack:\n  specs:\n")
@@ -126,8 +127,7 @@ class MockSpackRunner:
                 else:
                     shutil.copy2(s, d)
             if stage_env_path in self._stage_dirs:
-                shutil.rmtree(stage_env_path, ignore_errors=True)
-                self._stage_dirs.discard(stage_env_path)
+                self._stage_dirs.pop(stage_env_path).cleanup()
 
     def create_env(self, env_path):
         if not os.path.exists(env_path):
