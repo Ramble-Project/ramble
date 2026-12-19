@@ -9,7 +9,6 @@
 """Tests on the ExperimentResult class"""
 
 import os
-import time
 
 import pytest
 
@@ -80,12 +79,14 @@ def test_experiment_result_cache_invalidation_new_file(tmpdir, experiment_result
 
     # Write the cache
     experiment_result.write_cache(experiment_result._app_inst)
-    time.sleep(0.1)
+    cache_file = os.path.join(str(experiment_dir), experiment_result.cache_file_name)
 
-    # Create a new file
+    # Create a new file with a newer timestamp than the cache
     new_file = os.path.join(str(experiment_dir), "new_file")
     with open(new_file, "w", encoding="utf-8") as f:
         f.write("test")
+    newer_mtime = os.path.getmtime(cache_file) + 2
+    os.utime(new_file, (newer_mtime, newer_mtime))
 
     # Test that the cache is invalidated
     assert not experiment_result.read_cache(None, experiment_result._app_inst)
@@ -119,14 +120,15 @@ def test_experiment_result_get_newest_experiment_file(tmpdir):
 
     with open(file1, "w", encoding="utf-8") as f:
         f.write("test")
-    time.sleep(0.1)
+    base_mtime = os.path.getmtime(file1)
 
     with open(file2, "w", encoding="utf-8") as f:
         f.write("test")
-    time.sleep(0.1)
+    os.utime(file2, (base_mtime + 10, base_mtime + 10))
 
     with open(ramble_file, "w", encoding="utf-8") as f:
         f.write("test")
+    os.utime(ramble_file, (base_mtime + 20, base_mtime + 20))
 
     # Test that the newest file is found correctly
     newest_file, _ = get_newest_experiment_file(str(experiment_dir))
