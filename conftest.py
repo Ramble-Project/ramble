@@ -247,6 +247,35 @@ def ensure_spack_runner():
         pytest.skip(f"Spack runner not found, skipping test: {e}")
 
 
+@pytest.fixture
+def mock_spack_runner(monkeypatch):
+    """Replace SpackRunner with MockSpackRunner, including repo-loaded modules.
+
+    ``Repo._get_obj_module`` loads objects via ``load_source`` without inserting
+    them into ``sys.modules``, so patching ``ramble.pkg_man.builtin.spack_lightweight``
+    alone misses ``spack-lightweight`` when instantiated directly from a repo.
+    """
+    from ramble.pkg_man.builtin import spack_lightweight
+    from ramble.test.mock_spack_runner import MockSpackRunner
+
+    monkeypatch.setattr(spack_lightweight, "SpackRunner", MockSpackRunner)
+
+    orig_get_obj_module = ramble.repository.Repo._get_obj_module
+
+    def _patched_get_obj_module(self, obj_name):
+        module = orig_get_obj_module(self, obj_name)
+        if (
+            self.object_type == ramble.repository.ObjectTypes.package_managers
+            and obj_name == "spack-lightweight"
+            and module.SpackRunner is not MockSpackRunner
+        ):
+            monkeypatch.setattr(module, "SpackRunner", MockSpackRunner)
+        return module
+
+    monkeypatch.setattr(ramble.repository.Repo, "_get_obj_module", _patched_get_obj_module)
+    return MockSpackRunner
+
+
 def _get_obj_repo_path(obj_type, extra_repo_path):
     repos = []
     # extra_repo_path takes precedence

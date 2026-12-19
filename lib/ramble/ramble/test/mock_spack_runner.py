@@ -7,6 +7,7 @@
 # except according to those terms.
 
 import os
+import shutil
 import tempfile
 
 
@@ -28,6 +29,8 @@ class MockSpackRunner:
         self.concretized = False
         self.dry_run = False
         self.env_contents = []
+        self.configs = []
+        self._stage_dirs = {}
 
     def set_env(self, env_path, require_exists=True):
         self.env_path = env_path
@@ -48,11 +51,12 @@ class MockSpackRunner:
         if not self.env_path:
             return
 
-        # write dummy spack.yaml and spack.lock
+        # write dummy spack.yaml (if not already staged) and spack.lock
         os.makedirs(self.env_path, exist_ok=True)
         spack_yaml = os.path.join(self.env_path, "spack.yaml")
-        with open(spack_yaml, "w", encoding="utf-8") as f:
-            f.write("specs:\n  - zlib\n")
+        if not os.path.exists(spack_yaml):
+            with open(spack_yaml, "w", encoding="utf-8") as f:
+                f.write("specs:\n  - zlib\n")
 
         spack_lock = os.path.join(self.env_path, "spack.lock")
         with open(spack_lock, "w", encoding="utf-8") as f:
@@ -83,8 +87,14 @@ class MockSpackRunner:
     def generate_activate_command(self, shell="bash"):
         return ["spack env activate %s" % self.env_path]
 
+    def generate_deactivate_command(self, shell="bash"):
+        return []
+
     def configure_env(self, env_path):
         self.env_path = env_path
+
+    def add_config(self, config):
+        self.configs.append(config)
 
     def add_config_file(self, config_file):
         pass
@@ -96,12 +106,17 @@ class MockSpackRunner:
         return []
 
     def create_stage_env(self):
-        tmp_path = tempfile.mkdtemp()
+        tmp_dir = tempfile.TemporaryDirectory()
+        tmp_path = tmp_dir.name
+        self._stage_dirs[tmp_path] = tmp_dir
+        spack_yaml = os.path.join(tmp_path, "spack.yaml")
+        with open(spack_yaml, "w", encoding="utf-8") as f:
+            f.write("spack:\n  specs:\n")
+            for spec in sorted(self.env_contents):
+                f.write(f"  - {spec}\n")
         return tmp_path
 
     def migrate_stage_env(self, stage_env_path: str, ws_env_path: str):
-        import shutil
-
         if stage_env_path and os.path.exists(stage_env_path):
             os.makedirs(ws_env_path, exist_ok=True)
             for item in os.listdir(stage_env_path):
@@ -111,6 +126,8 @@ class MockSpackRunner:
                     self.migrate_stage_env(s, d)
                 else:
                     shutil.copy2(s, d)
+            if stage_env_path in self._stage_dirs:
+                self._stage_dirs.pop(stage_env_path).cleanup()
 
     def create_env(self, env_path):
         if not os.path.exists(env_path):
@@ -154,6 +171,9 @@ class MockSpackRunner:
         pass
 
     def install_compiler(self, pkg_spec, compiler_spec):
+        pass
+
+    def validate_command(self, *args, **kwargs):
         pass
 
     def get_spack_python(self):

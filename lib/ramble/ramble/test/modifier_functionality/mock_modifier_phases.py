@@ -17,6 +17,8 @@ from ramble.main import RambleCommand
 from ramble.test.dry_run_helpers import SCOPES, dry_run_config, search_files_for_string
 from ramble.test.modifier_functionality import modifier_helpers
 
+pytestmark = pytest.mark.usefixtures("mock_spack_runner")
+
 workspace = RambleCommand("workspace")
 
 
