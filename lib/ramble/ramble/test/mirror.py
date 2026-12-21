@@ -78,6 +78,21 @@ def test_mirror_str_and_repr():
     )
 
 
+def test_mirror_to_dict():
+    single = ramble.mirror.Mirror("s3://my-bucket", name="single")
+    assert single.to_dict() == {"fetch": "s3://my-bucket", "push": "s3://my-bucket"}
+
+    split = ramble.mirror.Mirror(
+        {"url": "s3://fetch-bucket", "profile": "ro"},
+        {"url": "s3://push-bucket", "profile": "rw"},
+        name="split",
+    )
+    assert split.to_dict() == {
+        "fetch": {"url": "s3://fetch-bucket", "profile": "ro"},
+        "push": {"url": "s3://push-bucket", "profile": "rw"},
+    }
+
+
 # Create an archive for the test input, with the correct file name
 def create_archive(archive_dir, app_cls):
     tar = ramble.util.executable.which("tar", required=True)

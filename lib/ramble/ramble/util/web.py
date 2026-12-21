@@ -14,7 +14,7 @@ import re
 import shutil
 import ssl
 import sys
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List, Optional
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -26,10 +26,6 @@ import ramble.error
 import ramble.util.url as url_util
 from ramble.util.logger import logger
 from ramble.util.path import convert_to_posix_path
-
-import spack.util.gcs as gcs_util
-import spack.util.s3 as s3_util
-from spack.error import SpackError
 
 #: User-Agent used in Request objects
 RAMBLE_USER_AGENT = f"Ramblebot/{ramble.ramble_version}"
@@ -55,48 +51,56 @@ def uses_ssl(parsed_url):
 
 
 def read_from_url(url, accept_content_type=None):
-    url = url_util.parse(url)
-
-    verify_ssl = ramble.config.get("config:verify_ssl")
-
-    # Timeout in seconds for web requests
-    timeout = ramble.config.get("config:connect_timeout", 10)
-
-    # Don't even bother with a context unless the URL scheme is one that uses
-    # SSL certs.
-    if uses_ssl(url):
-        if verify_ssl:
-            context = ssl.create_default_context()  # novm
-        else:
-            context = ssl._create_unverified_context()
-    else:
-        context = None
-
-    url_scheme = url.scheme
-    url = url_util.format(url)
+    parsed_url = url_util.parse(url)
+    url_scheme = parsed_url.scheme
+    formatted_url = url_util.format(parsed_url)
     if sys.platform == "win32" and url_scheme == "file":
-        url = convert_to_posix_path(url)
-    req = Request(url, headers={"User-Agent": RAMBLE_USER_AGENT})
+        formatted_url = convert_to_posix_path(formatted_url)
 
     content_type = None
     is_web_url = url_scheme in ("http", "https")
     try:
-        if accept_content_type and is_web_url:
-            # Make a HEAD request first to check the content type.  This lets
-            # us ignore tarballs and gigantic files.
-            # It would be nice to do this with the HTTP Accept header to avoid
-            # one round-trip.  However, most servers seem to ignore the header
-            # if you ask for a tarball with Accept: text/html.
-            req.method = "HEAD"
-            resp = _urlopen(req, timeout=timeout, context=context)
+        if url_scheme == "gs":
+            import ramble.util.gcs as gcs_util
 
-            content_type = get_header(resp.headers, "Content-type")
+            response = gcs_util.gcs_open(parsed_url)
+        elif url_scheme == "s3":
+            import ramble.util.s3 as s3_util
 
-        # Do the real GET request when we know it's just HTML.
-        req.method = "GET"
-        response = _urlopen(req, timeout=timeout, context=context)
-    except (URLError, SpackError) as err:
-        raise RambleWebError("Download failed") from err
+            response = s3_util.s3_open(parsed_url)
+        else:
+            verify_ssl = ramble.config.get("config:verify_ssl")
+
+            # Timeout in seconds for web requests
+            timeout = ramble.config.get("config:connect_timeout", 10)
+
+            # Don't even bother with a context unless the URL scheme is one that uses
+            # SSL certs.
+            if uses_ssl(parsed_url):
+                if verify_ssl:
+                    context = ssl.create_default_context()  # novm
+                else:
+                    context = ssl._create_unverified_context()
+            else:
+                context = None
+
+            req = Request(formatted_url, headers={"User-Agent": RAMBLE_USER_AGENT})
+            if accept_content_type and is_web_url:
+                # Make a HEAD request first to check the content type.  This lets
+                # us ignore tarballs and gigantic files.
+                # It would be nice to do this with the HTTP Accept header to avoid
+                # one round-trip.  However, most servers seem to ignore the header
+                # if you ask for a tarball with Accept: text/html.
+                req.method = "HEAD"
+                resp = _urlopen(req, timeout=timeout, context=context)
+
+                content_type = get_header(resp.headers, "Content-type")
+
+            # Do the real GET request when we know it's just HTML.
+            req.method = "GET"
+            response = _urlopen(req, timeout=timeout, context=context)
+    except (URLError, RambleWebError) as err:
+        raise RambleWebError("Download failed", str(err)) from err
 
     if accept_content_type and not is_web_url:
         content_type = get_header(response.headers, "Content-type")
@@ -108,10 +112,13 @@ def read_from_url(url, accept_content_type=None):
     if reject_content_type:
         logger.debug(
             "ignoring page {}{}{}".format(
-                url, " with content type " if content_type is not None else "", content_type or ""
+                formatted_url,
+                " with content type " if content_type is not None else "",
+                content_type or "",
             )
         )
-
+        if hasattr(response, "close"):
+            response.close()
         return None, None, None
 
     return response.geturl(), response.headers, response
@@ -165,22 +172,24 @@ def push_to_url(local_file_path, remote_path, keep_original=True, extra_args=Non
                     raise
 
     elif remote_url.scheme == "s3":
+        import ramble.util.s3 as s3_util
+
         if extra_args is None:
             extra_args = {}
 
-        remote_path = remote_url.path
-        while remote_path.startswith("/"):
-            remote_path = remote_path[1:]
+        remote_key = remote_url.path.lstrip("/")
 
         s3 = s3_util.create_s3_session(
             remote_url, connection=s3_util.get_mirror_connection(remote_url)
         )
-        s3.upload_file(local_file_path, remote_url.netloc, remote_path, ExtraArgs=extra_args)
+        s3.upload_file(local_file_path, remote_url.netloc, remote_key, ExtraArgs=extra_args)
 
         if not keep_original:
             os.remove(local_file_path)
 
     elif remote_url.scheme == "gs":
+        import ramble.util.gcs as gcs_util
+
         gcs = gcs_util.GCSBlob(remote_url)
         gcs.upload_to_blob(local_file_path)
         if not keep_original:
@@ -198,7 +207,15 @@ def push_dir_to_url(local_dir_path, remote_dir_path, max_workers=None):
         max_workers = ramble.config.get("config:upload_threads")
 
     if remote_url.scheme == "gs":
-        from google.cloud.storage import transfer_manager
+        try:
+            from google.cloud.storage import transfer_manager
+        except ImportError as ex:
+            raise RambleWebError(
+                f"google-cloud-storage python module is missing ({ex}). "
+                "Please install it to use the gs:// backend."
+            ) from ex
+
+        import ramble.util.gcs as gcs_util
 
         gcs_bucket = gcs_util.GCSBucket(remote_url)
         if not gcs_bucket.exists():
@@ -256,11 +273,15 @@ def url_exists(url):
         return os.path.exists(local_path)
 
     if url.scheme == "s3":
+        import ramble.util.s3 as s3_util
+
         # Check for URL specific connection information
         s3 = s3_util.create_s3_session(url, connection=s3_util.get_mirror_connection(url))
 
         try:
-            s3.get_object(Bucket=url.netloc, Key=url.path.lstrip("/"))
+            obj = s3.get_object(Bucket=url.netloc, Key=url.path.lstrip("/"))
+            if isinstance(obj, dict) and hasattr(obj.get("Body"), "close"):
+                obj["Body"].close()
             return True
         except s3.ClientError as err:
             if err.response["Error"]["Code"] == "NoSuchKey":
@@ -268,6 +289,8 @@ def url_exists(url):
             raise err
 
     elif url.scheme == "gs":
+        import ramble.util.gcs as gcs_util
+
         gcs = gcs_util.GCSBlob(url)
         return gcs.exists()
 
@@ -301,6 +324,8 @@ def remove_url(url, recursive=False):
         return
 
     if url.scheme == "s3":
+        import ramble.util.s3 as s3_util
+
         # Try to find a mirror for potential connection information
         s3 = s3_util.create_s3_session(url, connection=s3_util.get_mirror_connection(url))
         bucket = url.netloc
@@ -334,6 +359,8 @@ def remove_url(url, recursive=False):
         return
 
     elif url.scheme == "gs":
+        import ramble.util.gcs as gcs_util
+
         if recursive:
             gcs_bucket = gcs_util.GCSBucket(url)
             gcs_bucket.destroy(recursive=recursive)
@@ -347,29 +374,13 @@ def remove_url(url, recursive=False):
 
 def _urlopen(req, *args, **kwargs):
     """Wrapper for compatibility with old versions of Python."""
-    url = req
     try:
-        url = url.get_full_url()
-    except AttributeError:
-        pass
-
-    opener = urlopen
-    if url_util.parse(url).scheme == "s3":
-        import spack.s3_handler
-
-        opener = spack.s3_handler.open  # type: ignore[assignment]
-    elif url_util.parse(url).scheme == "gs":
-        import spack.gcs_handler
-
-        opener = spack.gcs_handler.gcs_open  # type: ignore[assignment]
-
-    try:
-        return opener(req, *args, **kwargs)
+        return urlopen(req, *args, **kwargs)
     except TypeError as err:
         # If the above fails because of 'context', call without 'context'.
         if "context" in kwargs and "context" in str(err):
             del kwargs["context"]
-        return opener(req, *args, **kwargs)
+        return urlopen(req, *args, **kwargs)
 
 
 def get_header(headers, header_name):
@@ -400,6 +411,46 @@ def get_header(headers, header_name):
             if unfuzz(header) == unfuzzed_header_name:
                 return value
         raise
+
+
+class CloudResponse:
+    """Lightweight file-like response wrapper for cloud storage streams."""
+
+    def __init__(
+        self,
+        stream: Any,
+        headers: Dict[str, Any],
+        url: str,
+        code: Optional[int] = 200,
+    ) -> None:
+        self._stream = stream
+        self.headers = headers
+        self.url = url
+        self.code = code
+
+    def geturl(self) -> str:
+        return self.url
+
+    def getcode(self) -> Optional[int]:
+        return self.code
+
+    def read(self, size: Optional[int] = None) -> bytes:
+        if size is None or size < 0:
+            return self._stream.read()
+        return self._stream.read(size)
+
+    def close(self) -> None:
+        if hasattr(self._stream, "close"):
+            self._stream.close()
+
+    def __iter__(self) -> Iterator[bytes]:
+        return iter(self._stream)
+
+    def __enter__(self) -> "CloudResponse":
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        self.close()
 
 
 class RambleWebError(ramble.error.RambleError):

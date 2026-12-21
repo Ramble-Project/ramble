@@ -24,8 +24,6 @@ import ramble.util.ramble_yaml as ryaml
 import ramble.workspace
 from ramble.util.logger import logger
 
-import spack.error
-
 ramble_root = ramble.paths.prefix
 
 # These example configs are intentionally invalid for demonstration purposes
@@ -143,7 +141,7 @@ def main(argv=None):
 
         try:
             n_experiments = validate_semantics(file_path)
-        except (ramble.error.RambleError, spack.error.SpackError) as e:
+        except ramble.error.RambleError as e:
             semantic_err = f"{type(e).__name__}: {e}"
 
         if semantic_err:

@@ -15,8 +15,7 @@ import pytest
 import ramble.config
 import ramble.fetch_strategy
 import ramble.stage
-
-import spack.util.gcs
+import ramble.util.gcs
 
 
 @pytest.mark.parametrize("_fetch_method", ["curl", "urllib"])
@@ -109,7 +108,7 @@ def test_gcsfetchstrategy_download(tmpdir, _fetch_method, monkeypatch):
     """Ensure GCS fetch downloads file properly using mock client."""
     mock_data = b'{"key": "value"}'
     mock_blob = MockBlob(data=mock_data, content_type="application/json")
-    monkeypatch.setattr(spack.util.gcs, "gcs_client", lambda: MockGcsClient(blob_obj=mock_blob))
+    monkeypatch.setattr(ramble.util.gcs, "gcs_client", lambda: MockGcsClient(blob_obj=mock_blob))
 
     testpath = str(tmpdir)
     path = "gs://mock-bucket/build_cache/index.json"
@@ -130,7 +129,7 @@ def test_gcsfetchstrategy_content_type_mismatch(tmpdir, monkeypatch):
     monkeypatch.setattr(ramble.fetch_strategy, "warn_content_type_mismatch", mock_warn)
 
     mock_blob = MockBlob(data=b"<html></html>", content_type="text/html")
-    monkeypatch.setattr(spack.util.gcs, "gcs_client", lambda: MockGcsClient(blob_obj=mock_blob))
+    monkeypatch.setattr(ramble.util.gcs, "gcs_client", lambda: MockGcsClient(blob_obj=mock_blob))
 
     testpath = str(tmpdir)
     path = "gs://mock-bucket/build_cache/index.json"
