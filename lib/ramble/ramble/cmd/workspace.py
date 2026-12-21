@@ -36,10 +36,8 @@ from ramble import ramble_version
 from ramble.cmd.common import arguments
 from ramble.namespace import namespace
 from ramble.util.editor import editor
-from ramble.util.format import when_order
+from ramble.util.format import comma_and, plural, when_order
 from ramble.util.logger import logger
-
-from spack.util import string
 
 description = "manage experiment workspaces"
 section = "workspaces"
@@ -484,8 +482,8 @@ def workspace_remove(args):
         answer = logger.get_yes_or_no(
             "Really remove %s %s?"
             % (
-                string.plural(len(args.rm_wrkspc), "workspace", show_n=False),
-                string.comma_and(args.rm_wrkspc),
+                plural(len(args.rm_wrkspc), "workspace", show_n=False),
+                comma_and(args.rm_wrkspc),
             ),
             default=False,
         )
@@ -1236,7 +1234,7 @@ def workspace_list(args):
 
         # say how many there are if writing to a tty
         if sys.stdout.isatty():
-            logger.msg(string.plural(len(names), "workspace"))
+            logger.msg(plural(len(names), "workspace"))
 
         colify(color_names, indent=4)
         return 0
@@ -1268,7 +1266,7 @@ def workspace_list(args):
 
             # say how many there are if writing to a tty, or always when dir is empty
             if sys.stdout.isatty() or not names:
-                logger.msg(string.plural(len(names), "workspace"))
+                logger.msg(plural(len(names), "workspace"))
 
             color_names = []
             for name in names:
