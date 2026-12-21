@@ -11,6 +11,7 @@ import os
 import pytest
 
 import ramble.config
+from ramble.experiment_result import ExperimentResult
 from ramble.main import RambleCommand
 from ramble.util import json_util
 from ramble.util.foms import SummaryFoms
@@ -52,11 +53,10 @@ def test_repeat_success_strict(mock_applications, make_workspace_from_config):
             assert f"summary::{SummaryFoms.N_SUCCESS.value} = 2 repeats" in data
 
         # Write mock output to fail one of the experiments
-        result_path = os.path.join(
-            ws.experiment_dir, "basic", "working_wl", "test_exp.1", "test_exp.1.out"
-        )
-        with open(result_path, "w+", encoding="utf-8") as f:
+        exp_dir = os.path.join(ws.experiment_dir, "basic", "working_wl", "test_exp.1")
+        with open(os.path.join(exp_dir, "test_exp.1.out"), "w+", encoding="utf-8") as f:
             f.write("")
+        os.remove(os.path.join(exp_dir, ExperimentResult.cache_file_name))
 
         workspace("analyze", global_args=["-w", ws_name])
 
@@ -68,11 +68,10 @@ def test_repeat_success_strict(mock_applications, make_workspace_from_config):
             assert f"summary::{SummaryFoms.N_SUCCESS.value} = 1 repeats" in data
 
         # Write mock output to fail the second experiment
-        result_path = os.path.join(
-            ws.experiment_dir, "basic", "working_wl", "test_exp.2", "test_exp.2.out"
-        )
-        with open(result_path, "w+", encoding="utf-8") as f:
+        exp_dir = os.path.join(ws.experiment_dir, "basic", "working_wl", "test_exp.2")
+        with open(os.path.join(exp_dir, "test_exp.2.out"), "w+", encoding="utf-8") as f:
             f.write("")
+        os.remove(os.path.join(exp_dir, ExperimentResult.cache_file_name))
 
         workspace("analyze", global_args=["-w", ws_name])
 
