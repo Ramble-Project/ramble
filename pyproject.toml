@@ -249,6 +249,8 @@ select = [
 "spack.platforms" = { msg = "Core Ramble code should not rely on spack.platforms." }
 "spack.compilers" = { msg = "Core Ramble code should not rely on spack.compilers." }
 "spack.paths" = { msg = "Core Ramble code should not rely on spack.paths." }
+"spack.url" = { msg = "Core Ramble code should not rely on spack.url." }
+"spack.util.url" = { msg = "Core Ramble code should not rely on spack.util.url." }
 
 [tool.ruff.lint.per-file-ignores]
 "lib/ramble/ramble/*kit.py" = ["F403"]

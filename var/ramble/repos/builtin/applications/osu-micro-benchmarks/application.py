@@ -110,6 +110,20 @@ class OsuMicroBenchmarks(ExecutableApplication):
         "osu_put_latency",
         "osu_hello",
         "osu_init",
+        "osu_latency_persistent",
+        "osu_bw_persistent",
+        "osu_bibw_persistent",
+        # NCCL/RCCL benchmarks: built with +cuda/+rocm and +xccl, and run
+        # with -d cuda/rocm, which selects the xccl library for them
+        "osu_xccl_latency",
+        "osu_xccl_bw",
+        "osu_xccl_bibw",
+        "osu_xccl_allgather",
+        "osu_xccl_allreduce",
+        "osu_xccl_alltoall",
+        "osu_xccl_bcast",
+        "osu_xccl_reduce",
+        "osu_xccl_reduce_scatter",
     ]
 
     size_time_regex = r"(?P<msg_size>[0-9.]+)+\s+(?P<fom>[0-9.]+)"
@@ -149,6 +163,12 @@ class OsuMicroBenchmarks(ExecutableApplication):
         "osu_put_bibw",
         "osu_put_bw",
         "osu_put_latency",
+        "osu_latency_persistent",
+        "osu_bw_persistent",
+        "osu_bibw_persistent",
+        "osu_xccl_latency",
+        "osu_xccl_bw",
+        "osu_xccl_bibw",
     ]
 
     for two_rank_workload in two_rank_workloads:

@@ -7,12 +7,11 @@
 # except according to those terms.
 import ramble.config
 import ramble.mirror
+import ramble.util.url as url_util
 import ramble.util.web as web_util
 from ramble.cmd.common import arguments
 from ramble.util.logger import logger
 from ramble.util.ramble_yaml import ryaml_dict
-
-import spack.util.url as url_util
 
 description = "manage mirrors (inputs)"
 section = "config"

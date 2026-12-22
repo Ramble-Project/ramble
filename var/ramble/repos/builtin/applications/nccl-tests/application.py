@@ -57,12 +57,52 @@ class NcclTests(ExecutableApplication):
     )
     workload("send-recv", executables=["send-recv-execute"])
 
+    executable(
+        "broadcast-execute",
+        template=["broadcast_perf {additional_args}"],
+        use_mpi=True,
+    )
+    workload("broadcast", executables=["broadcast-execute"])
+
+    executable(
+        "gather-execute",
+        template=["gather_perf {additional_args}"],
+        use_mpi=True,
+    )
+    workload("gather", executables=["gather-execute"])
+
+    executable(
+        "hypercube-execute",
+        template=["hypercube_perf {additional_args}"],
+        use_mpi=True,
+    )
+    workload("hypercube", executables=["hypercube-execute"])
+
+    executable(
+        "reduce-execute",
+        template=["reduce_perf {additional_args}"],
+        use_mpi=True,
+    )
+    workload("reduce", executables=["reduce-execute"])
+
+    executable(
+        "scatter-execute",
+        template=["scatter_perf {additional_args}"],
+        use_mpi=True,
+    )
+    workload("scatter", executables=["scatter-execute"])
+
     all_workloads = [
         "all-reduce",
         "all-to-all",
         "all-gather",
         "reduce-scatter",
         "send-recv",
+        "broadcast",
+        "gather",
+        "hypercube",
+        "reduce",
+        "scatter",
     ]
 
     software_spec(

@@ -14,12 +14,11 @@ import llnl.util.filesystem as fs
 
 import ramble.cmd.common
 import ramble.config
+import ramble.util.url as url_util
 from ramble.cmd.common import arguments
 from ramble.main import RambleCommand
 from ramble.util import json_util
 from ramble.util.logger import logger
-
-import spack.util.url as url_util
 
 description = "manage workspace deployments"
 section = "workspaces"

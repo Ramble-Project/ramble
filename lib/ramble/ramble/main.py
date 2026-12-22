@@ -24,7 +24,6 @@ import sys
 import traceback
 import warnings
 
-import jsonschema
 from ruamel.yaml.parser import ParserError
 from ruamel.yaml.scanner import ScannerError
 
@@ -971,9 +970,6 @@ def _main(argv=None):
         except ramble.config.ConfigFormatError as e:
             e.print_context()
             workspace_format_error = e
-        except jsonschema.exceptions.ValidationError as e:
-            e.print_context()
-            workspace_format_error = e
         except (ParserError, ScannerError) as e:
             workspace_format_error = e
 
@@ -1042,7 +1038,7 @@ def finish_parse_and_run(parser, cmd_name, main_args, workspace_format_error):
 
     # now we can actually execute the command.
     if main_args.ramble_profile or main_args.sorted_profile:
-        _profile_wrapper(command, parser, args, unknown)
+        return _profile_wrapper(command, parser, args, unknown)
     elif main_args.pdb:
         import pdb  # noqa: T100
 

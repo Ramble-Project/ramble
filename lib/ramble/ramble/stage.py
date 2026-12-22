@@ -27,11 +27,10 @@ import ramble.error
 import ramble.fetch_strategy as fs
 import ramble.mirror
 import ramble.util.lock as lk
+import ramble.util.url as url_util
 from ramble.util import pattern
 from ramble.util.crypto import bit_length, prefix_bits
 from ramble.util.logger import logger
-
-import spack.util.url as url_util
 
 # The well-known stage source subdirectory name.
 _input_subdir = "input"

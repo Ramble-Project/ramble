@@ -8,53 +8,67 @@
 
 import os
 
-import pytest
-
-import ramble.workspace
 from ramble.main import RambleCommand
-from ramble.test.dry_run_helpers import SCOPES, dry_run_config
+from ramble.util import json_util
 
 workspace = RambleCommand("workspace")
 
 
-@pytest.mark.maybeslow
-def test_anti_match_criteria(mutable_config, mutable_mock_workspace_path, mock_applications):
-    ws_name = "test_anti_match_criteria"
-    with ramble.workspace.create(ws_name) as ws:
-        ws.write()
+def test_anti_match_criteria(make_workspace_from_config, mock_applications):
+    test_config = """
+ramble:
+  variables:
+    mpi_command: ''
+    batch_submit: '{execute_experiment}'
+    processes_per_node: '1'
+  applications:
+    basic:
+      success_criteria:
+      - name: anti_match_criterion
+        mode: string
+        anti_match: 'Error:'
+      workloads:
+        test_wl:
+          experiments:
+            exp_pass:
+              variables:
+                n_nodes: '1'
+            exp_fail:
+              variables:
+                n_nodes: '1'
+"""
+    ws, ws_name = make_workspace_from_config(test_config)
+    global_args = ["-w", ws_name]
 
-        config_path = os.path.join(ws.config_dir, ramble.workspace.CONFIG_FILE_NAME)
+    workspace("setup", "--dry-run", global_args=global_args)
 
-        dry_run_config(
-            "success_criteria",
-            [
-                (
-                    SCOPES.application,
-                    {"name": "anti_match_criterion", "mode": "string", "anti_match": "Error:"},
-                )
-            ],
-            config_path,
-            "basic",
-            "test_wl",
-        )
-        ws._re_read()
+    pass_out = os.path.join(ws.experiment_dir, "basic", "test_wl", "exp_pass", "exp_pass.out")
+    with open(pass_out, "w", encoding="utf-8") as f:
+        f.write("1.2seconds\n")
 
-        workspace("setup", "--dry-run", global_args=["-w", ws_name])
-        result_path = os.path.join(
-            ws.experiment_dir, "basic", "test_wl", "test_exp", "test_exp.out"
-        )
+    fail_out = os.path.join(ws.experiment_dir, "basic", "test_wl", "exp_fail", "exp_fail.out")
+    with open(fail_out, "w", encoding="utf-8") as f:
+        f.write("1.2seconds\nError: invalid result\n")
 
-        with open(result_path, "w", encoding="utf-8") as f:
-            f.write("1.2seconds\n")
-        workspace("analyze", global_args=["-w", ws_name])
-        with open(os.path.join(ws.results_dir, "results.latest.txt"), encoding="utf-8") as f:
-            content = f.read()
-            assert "Status = SUCCESS" in content
-            assert "1.2" in content
+    workspace("analyze", "-f", "json", global_args=global_args)
 
-        with open(result_path, "a", encoding="utf-8") as f:
-            f.write("Error: invalid result\n")
-        workspace("analyze", global_args=["-w", ws_name])
-        with open(os.path.join(ws.results_dir, "results.latest.txt"), encoding="utf-8") as f:
-            content = f.read()
-            assert "Status = FAILED" in content
+    with open(os.path.join(ws.results_dir, "results.latest.json"), encoding="utf-8") as f:
+        results = json_util.load(f)
+
+    by_name = {exp["name"]: exp for exp in results["experiments"]}
+    assert by_name["basic.test_wl.exp_pass"]["EXPERIMENT_STATUS"] == "SUCCESS"
+    assert by_name["basic.test_wl.exp_pass"]["CONTEXTS"][0]["foms"][0]["value"] == "1.2"
+    assert (
+        by_name["basic.test_wl.exp_pass"]["SUCCESS_CRITERIA"][
+            "config::experiment::anti_match_criterion"
+        ]
+        == "PASSED"
+    )
+
+    assert by_name["basic.test_wl.exp_fail"]["EXPERIMENT_STATUS"] == "FAILED"
+    assert (
+        by_name["basic.test_wl.exp_fail"]["SUCCESS_CRITERIA"][
+            "config::experiment::anti_match_criterion"
+        ]
+        == "FAILED"
+    )
