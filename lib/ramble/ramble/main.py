@@ -44,7 +44,6 @@ import ramble.workspace.shell
 from ramble.error import RambleCommandError, RambleError
 from ramble.util.logger import logger
 
-import spack.util.debug
 import spack.util.environment
 
 _USAGE_SPACES_RE = re.compile(r"[ ]{2,}")
@@ -581,8 +580,10 @@ def setup_main_options(args):
     # errors raised by ramble.config.
 
     if args.debug:
+        from ramble.util import debug as ramble_debug
+
         ramble.error.debug = args.debug
-        spack.util.debug.register_interrupt_handler()
+        ramble_debug.register_interrupt_handler()
         ramble.config.set("config:debug", True, scope="command_line")
         spack.util.environment.tracing_enabled = True
     if args.timestamp:

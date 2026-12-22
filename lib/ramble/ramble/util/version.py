@@ -85,11 +85,11 @@ def get_git_hash(path: str = ramble.paths.prefix) -> Optional[str]:
 
     Outputs '<git commit sha>'.
     """
-    import spack.util.git
+    from ramble.util import git as git_util
 
     git_path = os.path.join(path, ".git")
     if os.path.exists(git_path):
-        git = spack.util.git.git()
+        git = git_util.git()
         if not git:
             return None
         rev = git(
@@ -101,7 +101,7 @@ def get_git_hash(path: str = ramble.paths.prefix) -> Optional[str]:
             error=os.devnull,
             fail_on_error=False,
         )
-        if git.returncode != 0:
+        if git.returncode != 0 or rev is None:
             return None
         match = re.match(r"[a-f\d]{7,}$", rev)
         if match:

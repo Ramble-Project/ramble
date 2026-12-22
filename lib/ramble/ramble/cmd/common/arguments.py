@@ -12,8 +12,7 @@ import inspect
 from typing import Callable, Dict
 
 from ramble.util.logger import logger
-
-from spack.util.pattern import Args
+from ramble.util.pattern import Args
 
 __all__ = [
     "add_common_arguments",
