@@ -202,6 +202,8 @@ def env_var_modification(
     mode=None,
     modes=None,
     when=None,
+    *,
+    separator=":",
     **kwargs,
 ):
     """Define an environment variable modifier
@@ -215,7 +217,8 @@ def env_var_modification(
         method (str): The method of the modification.
         mode (str | None): Name of mode this env_var_modification should apply in
         modes (list(str) | None): List of mode names this env_var_modification should apply in
-        when (list | None): List of when conditions this env_var_modification should apply in
+        when (str | list[str] | None): Condition(s) this env_var_modification should apply in
+        separator (str): Delimiter to use when ``method`` is ``"append"``. Defaults to ``":"``.
 
     Supported values for method are:
 
@@ -223,8 +226,8 @@ def env_var_modification(
         - unset: Removes any definition of the variable from the environment
         - prepend: Prepends the modification to the beginning of the variable.
           Always uses the separator ':'
-        - append: Appends the modification value to the end of the value. Allows a
-          keyword argument of 'separator' to define the delimiter between values.
+        - append: Appends the modification value to the end of the value. Uses
+          ``separator`` to define the delimiter between values.
     """
 
     def _env_var_modification(mod):
@@ -257,11 +260,16 @@ def env_var_modification(
                     modification=modification,
                     method=method,
                     when=when_list,
+                    separator=separator,
                     **kwargs,
                 )
             else:
                 mod.env_var_modifications[when_set][name].add_modification(
-                    modification=modification, method=method, when=when_list, **kwargs
+                    modification=modification,
+                    method=method,
+                    when=when_list,
+                    separator=separator,
+                    **kwargs,
                 )
 
     return _env_var_modification
@@ -281,6 +289,10 @@ def modifier_variable(
     expandable: bool = True,
     track_used: bool = False,
     when=None,
+    *,
+    strict: bool = True,
+    environment_variable_name: Optional[str] = None,
+    scoped: bool = False,
     **kwargs,
 ):
     """Define a variable for this modifier
@@ -298,7 +310,13 @@ def modifier_variable(
         track_used (bool): True if the variable should be tracked as used,
                            False if not. Can help with allowing lists without vectorizing
                            experiments.
-        when (list | None): List of when conditions to apply to directive
+        when (str | list[str] | None): Condition(s) to apply to directive
+        strict (bool): If True (the default) and values is not None, the variable's value
+                       will be validated against the values list.
+        environment_variable_name (str | None): If not None, an environment variable of this name
+                                                will be defined with the value of this variable.
+        scoped (bool): If True, prefix the variable name with ``{origin_type}::{obj.name}::``.
+                       Defaults to False.
     """
 
     def _define_modifier_variable(mod):
@@ -307,15 +325,18 @@ def modifier_variable(
         )
 
         for when_list in when_lists:
-            ramble.language.shared_language.variable(
+            ramble.language.shared_language._define_variable_directive(
                 name,
                 default,
                 description=description,
                 values=values,
+                strict=strict,
                 expandable=expandable,
                 track_used=track_used,
                 when=when_list,
                 error_context="modifier_variable",
+                environment_variable_name=environment_variable_name,
+                scoped=scoped,
                 **kwargs,
             )(mod)
 
@@ -348,7 +369,7 @@ def package_manager_requirement(
         mode (str): Usage mode this requirement should apply to
         modes (list(str)): List of usage modes this requirement should apply to
         regex (str): Regular expression to use when validation_type is either 'contains_regex'
-               or 'does_no_contain_regex'
+               or 'does_not_contain_regex'
         package_manager (str): Name of the package manager this requirement applies to
         when (list | None): List of when conditions this requirement should apply to
     """
@@ -407,6 +428,7 @@ def modifier_conflict(
     Args:
         conflict_type: Either a string or integer based on the options in
                        ramble.util.conflicts.MODIFIER_CONFLICT
+        when (str | list[str] | None): Condition(s) to apply to directive
     """
 
     def _define_modifier_conflict(mod):
