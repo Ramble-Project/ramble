@@ -236,7 +236,11 @@ select = [
 "spack.util.hash" = { msg = "Core Ramble code should not rely on spack.util.hash." }
 "spack.util.compression" = { msg = "Core Ramble code should not rely on spack.util.compression." }
 "spack.util.crypto" = { msg = "Core Ramble code should not rely on spack.util.crypto." }
+"spack.util.debug" = { msg = "Core Ramble code should not rely on spack.util.debug." }
 "spack.util.executable" = { msg = "Core Ramble code should not rely on spack.util.executable." }
+"spack.util.git" = { msg = "Core Ramble code should not rely on spack.util.git." }
+"spack.util.pattern" = { msg = "Core Ramble code should not rely on spack.util.pattern." }
+"spack.resource" = { msg = "Core Ramble code should not rely on spack.resource." }
 "spack.version" = { msg = "Core Ramble code should not rely on spack.version." }
 "spack.util.spack_yaml" = { msg = "Core Ramble code should not rely on spack.util.spack_yaml." }
 "spack.schema.config" = { msg = "Core Ramble code should not rely on spack.schema.config." }

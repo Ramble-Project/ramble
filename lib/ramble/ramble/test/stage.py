@@ -21,7 +21,14 @@ import ramble.stage
 import ramble.util.executable
 from ramble.stage import InputStage, ResourceStage, StageComposite
 
-from spack.resource import Resource
+
+class Resource:
+    def __init__(self, name, fetcher, destination, placement):
+        self.name = name
+        self.fetcher = fetcher
+        self.destination = destination
+        self.placement = placement
+
 
 # The following values are used for common fetch and stage mocking fixtures:
 _archive_base = "test-files"
