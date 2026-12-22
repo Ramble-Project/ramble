@@ -39,12 +39,35 @@ def test_composite():
     comp.append(a)
     comp.append(b)
 
+    assert comp.fns_to_delegate == {"run"}
     assert len(comp) == 2
     assert comp[0] is a
     assert comp.run(4, factor=3) == ["a:12", "b:12"]
 
-    with pytest.raises(AttributeError):
+    with pytest.raises(
+        AttributeError, match="'Composite' object has no attribute 'not_delegated'"
+    ):
         _ = comp.not_delegated
+
+
+def test_composite_accepts_single_use_iterator():
+    comp = Composite(name for name in ["run"])
+    comp.append(_Item("a"))
+
+    assert comp.run(2) == ["a:2"]
+    assert comp.run(3, factor=4) == ["a:12"]
+
+
+def test_composite_uninitialized_getattr():
+    comp = Composite.__new__(Composite)
+
+    with pytest.raises(AttributeError, match="'Composite' object has no attribute 'run'"):
+        _ = comp.run
+
+    with pytest.raises(
+        AttributeError, match="'Composite' object has no attribute 'fns_to_delegate'"
+    ):
+        _ = comp.fns_to_delegate
 
 
 def test_bunch():

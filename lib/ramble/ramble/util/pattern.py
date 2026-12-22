@@ -6,10 +6,14 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-from typing import Any, Dict, Iterable, List, Tuple
+"""Common design pattern helpers (composite delegation, attribute bunches)."""
+
+from typing import Any, Dict, Iterable, List, Set, Tuple
 
 
 class Delegate:
+    """Callable proxy that invokes a named method on every item in a container."""
+
     def __init__(self, name: str, container: Iterable[Any]) -> None:
         self.name = name
         self.container = container
@@ -19,15 +23,17 @@ class Delegate:
 
 
 class Composite(list):
+    """List-based composite that delegates configured method calls to its elements."""
+
     def __init__(self, fns_to_delegate: Iterable[str]) -> None:
         super().__init__()
-        self.fns_to_delegate = fns_to_delegate
+        self.fns_to_delegate: Set[str] = set(fns_to_delegate)
 
     def __getattr__(self, name: str) -> Any:
-        if name != "fns_to_delegate" and name in self.fns_to_delegate:
+        fns = self.__dict__.get("fns_to_delegate")
+        if fns and name in fns:
             return Delegate(name, self)
-        else:
-            return self.__getattribute__(name)
+        raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
 
 
 class Bunch:
