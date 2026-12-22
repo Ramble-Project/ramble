@@ -266,7 +266,8 @@ def mock_spack_runner(monkeypatch):
         module = orig_get_obj_module(self, obj_name)
         if (
             self.object_type == ramble.repository.ObjectTypes.package_managers
-            and obj_name == "spack-lightweight"
+            and self.namespace == "builtin"
+            and obj_name.replace("_", "-") == "spack-lightweight"
             and module.SpackRunner is not MockSpackRunner
         ):
             monkeypatch.setattr(module, "SpackRunner", MockSpackRunner)
