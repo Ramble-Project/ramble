@@ -33,9 +33,9 @@ def test_gcs_url_exists(monkeypatch):
     def _get_client():
         return MockGcsClient()
 
-    import spack.util.gcs
+    import ramble.util.gcs
 
-    monkeypatch.setattr(spack.util.gcs, "gcs_client", _get_client)
+    monkeypatch.setattr(ramble.util.gcs, "gcs_client", _get_client)
     test_url = "gs://abc/xyz.txt"
     with pytest.raises(MockGcsClientError, match="Mock error for bucket abc"):
         web_util.url_exists(test_url)
@@ -173,7 +173,7 @@ def test_push_dir_to_url_gcs(monkeypatch, tmpdir):
 
     import google.cloud.storage.transfer_manager as tm
 
-    import spack.util.gcs as gcs_util
+    import ramble.util.gcs as gcs_util
 
     monkeypatch.setattr(gcs_util, "GCSBucket", MockGCSBucket)
     monkeypatch.setattr(tm, "upload_many_from_filenames", mock_upload_many)
@@ -228,7 +228,7 @@ def test_read_from_url_and_url_exists_web_error(monkeypatch):
 
 
 def test_gcs_open_missing_blob_raises_ramble_web_error(monkeypatch):
-    import spack.util.gcs
+    import ramble.util.gcs
 
     class DummyGCSBlob:
         def __init__(self, url):
@@ -237,9 +237,108 @@ def test_gcs_open_missing_blob_raises_ramble_web_error(monkeypatch):
         def exists(self):
             return False
 
-    monkeypatch.setattr(spack.util.gcs, "GCSBlob", DummyGCSBlob)
+    monkeypatch.setattr(ramble.util.gcs, "GCSBlob", DummyGCSBlob)
 
     with pytest.raises(web_util.RambleWebError, match="Download failed"):
         web_util.read_from_url("gs://my-bucket/missing/blob.tar.gz")
 
     assert not web_util.url_exists("gs://my-bucket/missing/blob.tar.gz")
+
+
+def test_cloud_response_stream_interface():
+    import io
+
+    stream = io.BytesIO(b"line1\nline2\n")
+    headers = {"Content-type": "text/plain"}
+    resp = web_util.CloudResponse(stream, headers, "gs://bucket/file.txt", code=200)
+
+    assert resp.geturl() == "gs://bucket/file.txt"
+    assert resp.getcode() == 200
+    assert resp.headers == headers
+    assert resp.read(5) == b"line1"
+    assert resp.read(-1) == b"\nline2\n"
+
+    stream2 = io.BytesIO(b"a\nb\n")
+    with web_util.CloudResponse(stream2, headers, "s3://bucket/file.txt") as resp2:
+        assert list(resp2) == [b"a\n", b"b\n"]
+    assert stream2.closed
+
+
+def test_read_from_url_s3_and_content_type_filter(monkeypatch):
+    import io
+
+    import ramble.util.s3 as s3_util
+
+    stream = io.BytesIO(b"payload")
+    headers = {"content-type": "application/octet-stream"}
+
+    def _fake_s3_open(url):
+        return web_util.CloudResponse(stream, headers, url.geturl(), code=200)
+
+    monkeypatch.setattr(s3_util, "s3_open", _fake_s3_open)
+
+    url, resp_headers, resp = web_util.read_from_url("s3://my-bucket/data.bin")
+    assert url == "s3://my-bucket/data.bin"
+    assert resp_headers == headers
+    with resp:
+        assert resp.read() == b"payload"
+
+    # Reject non-matching content type and close stream
+    stream2 = io.BytesIO(b"payload")
+    monkeypatch.setattr(
+        s3_util,
+        "s3_open",
+        lambda url: web_util.CloudResponse(stream2, headers, url.geturl(), code=200),
+    )
+    assert web_util.read_from_url("s3://my-bucket/data.bin", accept_content_type="text/html") == (
+        None,
+        None,
+        None,
+    )
+    assert stream2.closed
+
+
+def test_s3_push_exists_and_remove_url(monkeypatch, tmpdir):
+    import io
+
+    import ramble.util.s3 as s3_util
+
+    class FakeClientError(Exception):
+        def __init__(self, code):
+            super().__init__(code)
+            self.response = {"Error": {"Code": code}}
+
+    class FakeS3Client:
+        ClientError = FakeClientError
+
+        def __init__(self):
+            self.uploaded = []
+            self.deleted = []
+            self.objects = {"dir/existing.txt": b"hi"}
+
+        def upload_file(self, local_path, bucket, key, ExtraArgs=None):
+            self.uploaded.append((local_path, bucket, key, ExtraArgs))
+
+        def get_object(self, Bucket, Key):
+            if Key not in self.objects:
+                raise FakeClientError("NoSuchKey")
+            return {"Body": io.BytesIO(self.objects[Key])}
+
+        def delete_object(self, Bucket, Key):
+            self.deleted.append((Bucket, Key))
+
+    client = FakeS3Client()
+    monkeypatch.setattr(s3_util, "create_s3_session", lambda url, connection=None: client)
+    monkeypatch.setattr(s3_util, "get_mirror_connection", lambda url, url_type="push": {})
+
+    local_file = tmpdir.join("upload.txt")
+    local_file.write("hello")
+    web_util.push_to_url(str(local_file), "s3://my-bucket/dir/upload.txt", keep_original=True)
+    assert local_file.exists()
+    assert client.uploaded == [(str(local_file), "my-bucket", "dir/upload.txt", {})]
+
+    assert web_util.url_exists("s3://my-bucket/dir/existing.txt")
+    assert not web_util.url_exists("s3://my-bucket/dir/missing.txt")
+
+    web_util.remove_url("s3://my-bucket/dir/existing.txt")
+    assert client.deleted == [("my-bucket", "dir/existing.txt")]

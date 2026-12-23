@@ -58,6 +58,12 @@ class Mirror:
     def __eq__(self, other):
         return self._fetch_url == other._fetch_url and self._push_url == other._push_url
 
+    def to_dict(self):
+        if self._push_url is None:
+            return ryaml_dict([("fetch", self._fetch_url), ("push", self._fetch_url)])
+        else:
+            return ryaml_dict([("fetch", self._fetch_url), ("push", self._push_url)])
+
     @staticmethod
     def from_dict(d, name=None):
         if isinstance(d, str):
