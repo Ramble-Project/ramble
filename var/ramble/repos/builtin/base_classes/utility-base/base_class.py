@@ -11,10 +11,9 @@ import os
 import ramble.repository
 from ramble.language.language_base import DirectiveMeta
 from ramble.pipeline import pipelines as pipeline_enum
+from ramble.util.env import EnvironmentModifications
 from ramble.util.logger import logger
 from ramble.util.naming import NS_SEPARATOR
-
-import spack.util.environment
 
 ObjectMixin = ramble.repository.get_base_class("object-mixin")
 
@@ -383,7 +382,7 @@ class UtilityBase(ObjectMixin, metaclass=DirectiveMeta):
         if cache_key in self._runner_env_cache:
             return self._runner_env_cache[cache_key]
 
-        env_mod = spack.util.environment.EnvironmentModifications()
+        env_mod = EnvironmentModifications()
         if utility_path == self.SYSTEM_PATH:
             self._runner_env = env_mod
             self._runner_env_cache[cache_key] = env_mod
@@ -402,7 +401,7 @@ class UtilityBase(ObjectMixin, metaclass=DirectiveMeta):
                     script_path = expander.expand_var(config["script_path"])
                     if os.path.exists(script_path):
                         env_mod.extend(
-                            spack.util.environment.EnvironmentModifications.from_sourcing_file(
+                            EnvironmentModifications.from_sourcing_file(
                                 script_path
                             )
                         )
