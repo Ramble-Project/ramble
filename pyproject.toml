@@ -44,7 +44,6 @@ force-exclude = '''
   | etc
   | share(?!/ramble/scripts/)
   | var
-  | lib/ramble/spack
   | lib/ramble/llnl
   | __pycache__
 )/
@@ -56,7 +55,6 @@ line_length = 99
 filter_files = true
 skip_glob = [
   "**/lib/ramble/llnl/**",
-  "**/lib/ramble/spack/**",
 ]
 sections = [
   "FUTURE",
@@ -64,11 +62,9 @@ sections = [
   "THIRDPARTY",
   "LLNL",
   "FIRSTPARTY",
-  "SPACK",
   "LOCALFOLDER",
 ]
 known_first_party = "ramble"
-known_spack = "spack"
 known_llnl = "llnl"
 known_third_party = ["ruamel", "jsonschema"]
 
@@ -88,7 +84,6 @@ include = [
 omit = [
     "**/spack/lib/**",
     "**/spack/var/**",
-    "lib/ramble/spack/**",
     "lib/ramble/llnl/**",
     "share/**",
     # Perf tests don't run in the coverage CI build, so exclude them here.
@@ -125,7 +120,6 @@ include = [
 omit = [
     "**/spack/lib/**",
     "**/spack/var/**",
-    "lib/ramble/spack/**",
     "lib/ramble/llnl/**",
     "share/**",
 ]
@@ -192,7 +186,6 @@ check_untyped_defs = true
 [tool.ruff]
 extend-include = ["bin/ramble"]
 extend-exclude = [
-  "lib/ramble/spack",
   "lib/ramble/llnl",
 ]
 
@@ -223,30 +216,8 @@ select = [
 # Even though `py` is neither vendored nor listed in the deps, `pytest` has a dependency
 # on it. Use linter to ban its usage.
 "py" = { msg = "The legacy `py` library is deprecated and should not be used." }
-# These are used to enforce the gradual moving away from vendored Spack dependencies
-"spack.util.naming" = { msg = "Core Ramble code should not rely on spack.util.naming." }
-"spack.util.cpus" = { msg = "Core Ramble code should not rely on spack.util.cpus." }
-"spack.util.spack_json" = { msg = "Core Ramble code should not rely on spack.util.spack_json." }
-"spack.util.web" = { msg = "Core Ramble code should not rely on spack.util.web." }
-"spack.fetch_strategy" = { msg = "Core Ramble code should not rely on spack.fetch_strategy." }
-"spack.util.lock" = { msg = "Core Ramble code should not rely on spack.util.lock." }
-"spack.util.editor" = { msg = "Core Ramble code should not rely on spack.util.editor." }
-"spack.util.path" = { msg = "Core Ramble code should not rely on spack.util.path." }
-"spack.util.file_cache" = { msg = "Core Ramble code should not rely on spack.util.file_cache." }
-"spack.util.hash" = { msg = "Core Ramble code should not rely on spack.util.hash." }
-"spack.util.compression" = { msg = "Core Ramble code should not rely on spack.util.compression." }
-"spack.util.crypto" = { msg = "Core Ramble code should not rely on spack.util.crypto." }
-"spack.util.executable" = { msg = "Core Ramble code should not rely on spack.util.executable." }
-"spack.version" = { msg = "Core Ramble code should not rely on spack.version." }
-"spack.util.spack_yaml" = { msg = "Core Ramble code should not rely on spack.util.spack_yaml." }
-"spack.schema.config" = { msg = "Core Ramble code should not rely on spack.schema.config." }
-"spack.schema.environment" = { msg = "Core Ramble code should not rely on spack.schema.environment." }
-"spack.spec" = { msg = "Core Ramble code should not rely on spack.spec." }
-"spack.platforms" = { msg = "Core Ramble code should not rely on spack.platforms." }
-"spack.compilers" = { msg = "Core Ramble code should not rely on spack.compilers." }
-"spack.paths" = { msg = "Core Ramble code should not rely on spack.paths." }
-"spack.url" = { msg = "Core Ramble code should not rely on spack.url." }
-"spack.util.url" = { msg = "Core Ramble code should not rely on spack.util.url." }
+# Vendored Spack has been removed; prevent accidental imports if external Spack is on PYTHONPATH.
+"spack" = { msg = "Core Ramble code should not rely on spack." }
 
 [tool.ruff.lint.per-file-ignores]
 "lib/ramble/ramble/*kit.py" = ["F403"]
