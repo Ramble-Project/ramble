@@ -119,6 +119,7 @@ class ModifierBase(ObjectMixin, metaclass=DirectiveMeta):
             f"{self.name}_mode",
             value=self._usage_mode,
         )
+        self.clear_variant_cache()
 
     def set_on_executables(self, on_executables):
         """Set the executables this modifier applies to.
@@ -144,6 +145,8 @@ class ModifierBase(ObjectMixin, metaclass=DirectiveMeta):
             expanded_value = self.expander.expand_var(value, typed=True)
             self.object_variants.experiment_variant(name, expanded_value)
 
+        if hasattr(self, "_variant_cache"):
+            self._variant_cache.clear()
         modded_vars = self.modded_variables(app)
         self.expander._variables.update(modded_vars)
 
@@ -294,7 +297,7 @@ class ModifierBase(ObjectMixin, metaclass=DirectiveMeta):
         if extra_vars is None:
             extra_vars = {}
 
-        exp_variants = self.experiment_variants(allow_caching=False)
+        exp_variants = self.experiment_variants()
 
         for when_set, var_mod_dict in self.variable_modifications.items():
             if not self.expander.satisfies(when_set, exp_variants):

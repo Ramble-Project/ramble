@@ -115,22 +115,69 @@ class VariantSet:
 
     def copy(self):
         new_set = VariantSet()
-
-        set_attrs = ["default_variants", "experiment_variants", "version_variants"]
-        for set_attr in set_attrs:
-            src_attr_set = getattr(self, set_attr)
-            setattr(new_set, set_attr, src_attr_set.copy())
+        new_set.default_variants = self.default_variants.copy()
+        new_set.experiment_variants = self.experiment_variants.copy()
+        new_set.version_variants = self.version_variants.copy()
 
         for name, var_list in self.multi_value_variants.items():
             new_set.multi_value_variants[name] = var_list.copy()
 
         return new_set
 
+    def _merge_default_variants(self, in_set):
+        mutated = False
+        default_variants = self.default_variants
+        for name, variant in in_set.default_variants.items():
+            if name not in default_variants:
+                default_variants[name] = variant
+                mutated = True
+            elif name in standard_variants:
+                std_default = standard_variants[name].get("default", False)
+                if (
+                    variant.default != std_default
+                    and default_variants[name].default == std_default
+                ):
+                    default_variants[name] = variant
+                    mutated = True
+        return mutated
+
+    def _merge_experiment_variants(self, in_set):
+        mutated = False
+        experiment_variants = self.experiment_variants
+        for name, variant in in_set.experiment_variants.items():
+            if name not in experiment_variants:
+                experiment_variants[name] = variant
+                mutated = True
+        return mutated
+
+    def _merge_multi_value_variants(self, in_set):
+        if not in_set.multi_value_variants:
+            return False
+
+        multi_value_variants = self.multi_value_variants
+        for name, variant_list in in_set.multi_value_variants.items():
+            if name not in multi_value_variants:
+                multi_value_variants[name] = variant_list.copy()
+            else:
+                multi_value_variants[name].update(variant_list)
+        return True
+
+    def _merge_version_variants(self, in_set):
+        mutated = False
+        version_variants = self.version_variants
+        for name, variant in in_set.version_variants.items():
+            if name not in version_variants:
+                version_variants[name] = variant
+                mutated = True
+        return mutated
+
     def merge_variants(self, in_set):
-        self.merge_default_variants(in_set)
-        self.merge_experiment_variants(in_set)
-        self.merge_multi_value_variants(in_set)
-        self.merge_version_variants(in_set)
+        mutated = self._merge_default_variants(in_set)
+        mutated |= self._merge_experiment_variants(in_set)
+        mutated |= self._merge_multi_value_variants(in_set)
+        mutated |= self._merge_version_variants(in_set)
+        if mutated:
+            self._invalidate_cache()
 
     @invalidates_cache
     def merge_default_variants(self, in_set):
@@ -139,21 +186,7 @@ class VariantSet:
         Args:
             in_set: VariantSet to merge into self
         """
-
-        mutated = False
-        for name, variant in in_set.default_variants.items():
-            if name not in self.default_variants:
-                self.default_variants[name] = variant.copy()
-                mutated = True
-            elif name in standard_variants:
-                std_default = standard_variants[name].get("default", False)
-                if (
-                    variant.default != std_default
-                    and self.default_variants[name].default == std_default
-                ):
-                    self.default_variants[name] = variant.copy()
-                    mutated = True
-        return mutated
+        return self._merge_default_variants(in_set)
 
     @invalidates_cache
     def merge_experiment_variants(self, in_set):
@@ -162,13 +195,7 @@ class VariantSet:
         Args:
             in_set: VariantSet to merge into self
         """
-
-        mutated = False
-        for name, variant in in_set.experiment_variants.items():
-            if name not in self.experiment_variants:
-                self.experiment_variants[name] = variant.copy()
-                mutated = True
-        return mutated
+        return self._merge_experiment_variants(in_set)
 
     @invalidates_cache
     def merge_multi_value_variants(self, in_set):
@@ -177,16 +204,7 @@ class VariantSet:
         Args:
             in_set: VariantSet to merge into self
         """
-
-        if not in_set.multi_value_variants:
-            return False
-
-        for name, variant_list in in_set.multi_value_variants.items():
-            if name not in self.multi_value_variants:
-                self.multi_value_variants[name] = set()
-            for variant in variant_list:
-                self.multi_value_variants[name].add(variant)
-        return True
+        return self._merge_multi_value_variants(in_set)
 
     @invalidates_cache
     def merge_version_variants(self, in_set):
@@ -195,13 +213,7 @@ class VariantSet:
         Args:
             in_set: VariantSet to merge into self
         """
-
-        mutated = False
-        for name, variant in in_set.version_variants.items():
-            if name not in self.version_variants:
-                self.version_variants[name] = variant.copy()
-                mutated = True
-        return mutated
+        return self._merge_version_variants(in_set)
 
     def default_variant(
         self,

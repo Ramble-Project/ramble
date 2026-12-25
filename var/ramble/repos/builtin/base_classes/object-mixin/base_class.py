@@ -164,8 +164,9 @@ class ObjectMixin(metaclass=SharedMeta):
         app_inst = self._get_app_inst()
         if app_inst is None or getattr(app_inst, "expander", None) is None:
             return True
-        experiment_variants = self.experiment_variants()
-        return app_inst.expander.satisfies(when_key, experiment_variants)
+        if variant_set is None:
+            variant_set = self.experiment_variants()
+        return app_inst.expander.satisfies(when_key, variant_set)
 
     def validate_version(self):
         """Checks if the current version is registered in the application definition. Can be
