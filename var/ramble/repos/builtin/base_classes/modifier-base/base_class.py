@@ -145,8 +145,7 @@ class ModifierBase(ObjectMixin, metaclass=DirectiveMeta):
             expanded_value = self.expander.expand_var(value, typed=True)
             self.object_variants.experiment_variant(name, expanded_value)
 
-        if hasattr(self, "_variant_cache"):
-            self._variant_cache.clear()
+        self.clear_variant_cache()
         modded_vars = self.modded_variables(app)
         self.expander._variables.update(modded_vars)
 

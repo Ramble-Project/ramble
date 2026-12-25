@@ -154,13 +154,21 @@ class VariantSet:
         if not in_set.multi_value_variants:
             return False
 
+        mutated = False
         multi_value_variants = self.multi_value_variants
         for name, variant_list in in_set.multi_value_variants.items():
+            if not variant_list:
+                continue
             if name not in multi_value_variants:
                 multi_value_variants[name] = variant_list.copy()
+                mutated = True
             else:
-                multi_value_variants[name].update(variant_list)
-        return True
+                target = multi_value_variants[name]
+                before = len(target)
+                target.update(variant_list)
+                if len(target) > before:
+                    mutated = True
+        return mutated
 
     def _merge_version_variants(self, in_set):
         mutated = False
