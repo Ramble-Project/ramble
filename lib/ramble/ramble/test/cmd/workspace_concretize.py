@@ -111,6 +111,15 @@ def test_workspace_multispec_concretize(workspace_name):
         assert "spack_pkg_spec" in content
         assert "eessi_pkg_spec" in content
 
+    # Force-concretize must not wipe earlier package-manager specs for the same package
+    workspace("concretize", "-f", global_args=global_args)
+
+    with open(ws.config_file_path, encoding="utf-8") as f:
+        content = f.read()
+        assert "gromacs" in content
+        assert "spack_pkg_spec" in content
+        assert "eessi_pkg_spec" in content
+
 
 def test_workspace_concretize_populated_env_no_warning(workspace_name, capsys):
     ramble.workspace.create(workspace_name)
