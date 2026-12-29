@@ -113,9 +113,11 @@ class Graph500(ExecutableApplication):
     fom_regex_float = r"[0-9]+(?:\.[0-9]+)?(?:[eE][\+\-]?[0-9]+)?"
 
     # Primary Benchmark Metric: Harmonic Mean TEPS
+    # Upstream Graph500 prints an exclamation mark before the primary metric:
+    #   bfs  harmonic_mean_TEPS:     !  7.46554e+09
     figure_of_merit(
         "Harmonic Mean TEPS",
-        fom_regex=r"bfs\s+harmonic_mean_TEPS:\s+(?P<fom>"
+        fom_regex=r"bfs\s+harmonic_mean_TEPS:\s+(?:!\s+)?(?P<fom>"
         + fom_regex_float
         + r")",
         group_name="fom",
@@ -245,5 +247,5 @@ class Graph500(ExecutableApplication):
     success_criteria(
         "passed",
         mode="string",
-        match=r"bfs\s+harmonic_mean_TEPS:\s+" + fom_regex_float,
+        match=r"bfs\s+harmonic_mean_TEPS:\s+(?:!\s+)?" + fom_regex_float,
     )
