@@ -665,7 +665,12 @@ def mock_file_auto_create(monkeypatch):
 
 @pytest.fixture
 def make_workspace_from_config(workspace_name, mutable_config, mutable_mock_workspace_path):
-    """Fixture to create a workspace with a specific configuration."""
+    """Fixture to create an isolated workspace.
+
+    Prefer calling with ``config_str=None`` and configuring the workspace via
+    ``workspace("manage", ...)`` CLI commands; pass raw YAML in
+    ``config_str`` when testing configs that ``workspace manage`` cannot create.
+    """
 
     def _create(config_str=None, name=None, activate=False):
         ws_name = name or workspace_name
