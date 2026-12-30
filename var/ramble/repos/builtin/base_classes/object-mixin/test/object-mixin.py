@@ -72,3 +72,18 @@ def test_satisfy_when_without_expander():
     assert obj.satisfy_when("any_condition") is True
     obj.app_inst = None
     assert obj.satisfy_when("any_condition") is True
+
+
+def test_satisfy_when_uses_explicit_variant_set():
+    obj = TestObject()
+    obj.app_inst = mock.Mock()
+    obj.app_inst.expander = mock.Mock()
+    obj.app_inst.expander.satisfies.return_value = True
+    custom_variants = mock.Mock()
+
+    with mock.patch.object(obj, "experiment_variants") as mock_exp_variants:
+        assert obj.satisfy_when(("cond",), variant_set=custom_variants) is True
+        mock_exp_variants.assert_not_called()
+        obj.app_inst.expander.satisfies.assert_called_once_with(
+            ("cond",), custom_variants
+        )

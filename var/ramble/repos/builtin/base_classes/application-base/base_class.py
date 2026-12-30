@@ -266,6 +266,26 @@ class ApplicationBase(ObjectMixin, metaclass=DirectiveMeta):
 
         self.result = ExperimentResult(self)
 
+    def clear_variant_cache(self):
+        """Clear the cached variant sets for this application and all associated objects."""
+        if hasattr(self, "_variant_cache"):
+            self._variant_cache.clear()
+        for attr_name in (
+            "_modifier_instances",
+            "_utility_instances",
+            "system",
+            "platform",
+            "workflow_manager",
+            "package_manager",
+        ):
+            attr_val = getattr(self, attr_name, None)
+            if isinstance(attr_val, list):
+                for obj in attr_val:
+                    if hasattr(obj, "_variant_cache"):
+                        obj._variant_cache.clear()
+            elif attr_val is not None and hasattr(attr_val, "_variant_cache"):
+                attr_val._variant_cache.clear()
+
     @property
     def experiment_lock(self):
         """Create a lock for the experiment directory, and return it"""

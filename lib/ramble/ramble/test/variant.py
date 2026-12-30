@@ -581,6 +581,140 @@ def test_variant_set_conditional_invalidation():
     assert v_set._set_cache is None
 
 
+@pytest.mark.parametrize(
+    "mutate,expected",
+    [
+        pytest.param(
+            lambda vs: vs.default_variant("var_b", default="b"),
+            "var_b=b",
+            id="default",
+        ),
+        pytest.param(
+            lambda vs: vs.experiment_variant("var_c", "c1"),
+            "var_c=c1",
+            id="experiment",
+        ),
+        pytest.param(
+            lambda vs: vs.multi_value_variant("tag", "t1"),
+            "tag=t1",
+            id="multi_value",
+        ),
+        pytest.param(
+            lambda vs: vs.version_variant("app_version", "1.0"),
+            "app_version=1.0",
+            id="version",
+        ),
+    ],
+)
+def test_variant_set_merge_variants_invalidation_by_bucket(mutate, expected):
+    """Test merge_variants preserves cache on no-op and invalidates on any bucket mutation."""
+    base = ramble.variants.VariantSet()
+    base.default_variant("var_a", default="a")
+    base.experiment_variant("var_a", "a_override")
+    base.default_variant("var_c", default="c0")
+    base.as_set()
+    assert base._set_cache is not None
+
+    # No-op merge with already-present keys preserves the cache
+    same = ramble.variants.VariantSet()
+    same.default_variant("var_a", default="a_other")
+    same.experiment_variant("var_a", "a_other_override")
+    base.merge_variants(same)
+    assert base._set_cache is not None
+
+    extra = ramble.variants.VariantSet()
+    mutate(extra)
+    base.merge_variants(extra)
+    assert base._set_cache is None
+    assert expected in base.as_set()
+
+
+def test_variant_set_merge_variants_merges_all_buckets():
+    """Test merge_variants merges all four buckets without short-circuiting or aliasing."""
+    base = ramble.variants.VariantSet()
+    base.default_variant("var_c", default="c0")
+    base.as_set()
+
+    extra = ramble.variants.VariantSet()
+    extra.default_variant("var_b", default="b")
+    extra.experiment_variant("var_c", "c1")
+    extra.multi_value_variant("tag", "t1")
+    extra.version_variant("app_version", "1.0")
+
+    base.merge_variants(extra)
+    assert base._set_cache is None
+    assert {"var_b=b", "var_c=c1", "tag=t1", "app_version=1.0"}.issubset(base.as_set())
+
+    # Mutating merged multi-value variants must not alias the source set
+    base.multi_value_variant("tag", "t2")
+    assert "tag=t2" not in extra.as_set()
+
+
+def test_variant_cache_invalidation_propagates_to_child_objects(request):
+    """Test variant cache invalidation updates modifier modded_variables and child objects."""
+    ws_name = request.node.name
+    global_args = ["-w", ws_name]
+
+    with ramble.workspace.create(ws_name) as ws:
+        workspace(
+            "manage",
+            "experiments",
+            "when-variants",
+            "--wf",
+            "test_wl",
+            "-e",
+            "test",
+            "-v",
+            "n_ranks=1",
+            "-v",
+            "n_nodes=1",
+            "-v",
+            "processes_per_node=1",
+            "-V",
+            "package_manager=spack",
+            "--default-variable-value",
+            "1",
+            global_args=global_args,
+        )
+        workspace(
+            "manage",
+            "modifiers",
+            "--add",
+            "-n",
+            "when-modifier",
+            "-m",
+            "test",
+            global_args=global_args,
+        )
+
+        exp_set = ws.build_experiment_set()
+        assert exp_set.num_experiments() == 1
+        for _, app, _ in exp_set.all_experiments():
+            assert app._modifier_instances
+            mod = app._modifier_instances[0]
+            pkg_man = app.package_manager
+
+            # Populate cached variant sets on app, modifier, and package manager
+            assert app.experiment_variants().value("inc_zlib") is True
+            assert pkg_man.experiment_variants().value("inc_zlib") is True
+            assert mod.modded_variables(app) == {}
+
+            # Mutate app variants and clear via app.clear_variant_cache();
+            # child objects must observe the updated variants instead of stale caches
+            app.object_variants.experiment_variant("variable_modification_active", True)
+            app.object_variants.experiment_variant("inc_zlib", False)
+            app.clear_variant_cache()
+
+            assert pkg_man.experiment_variants().value("inc_zlib") is False
+            assert mod.modded_variables(app) == {"test_variable": "test var modified"}
+
+            # Changing modifier mode via set_modifier_variants() must invalidate the modifier cache
+            mod._usage_mode = "standard"
+            mod.object_variants.multi_value_variants.pop(f"{mod.name}_mode", None)
+            mod.set_modifier_variants()
+            assert mod.modded_variables(app) == {}
+
+
 def test_workload_group_variant(workspace_name):
     global_args = ["-w", workspace_name]
 
