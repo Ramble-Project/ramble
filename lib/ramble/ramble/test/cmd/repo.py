@@ -14,6 +14,7 @@ import pytest
 import ramble.cmd.repo
 import ramble.config
 import ramble.repository
+import ramble.util.path
 import ramble.util.ramble_yaml as ryaml
 from ramble.cmd.repo import format_types
 from ramble.error import RambleCommandError
