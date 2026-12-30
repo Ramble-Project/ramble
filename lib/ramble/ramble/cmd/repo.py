@@ -125,7 +125,7 @@ def repo_create(args):
     logger.msg(f"Created {repo_type} repo with namespace '{namespace}'.")
     logger.msg(
         "To register it with ramble, run this command:",
-        f"ramble repo{register_type} add {full_path}",
+        f"ramble repo add{register_type} {full_path}",
     )
 
 
