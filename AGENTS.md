@@ -253,31 +253,19 @@ Ramble uses `pytest` for its unit tests. Tests **must** be run using the `ramble
 Using `-k` is particularly useful for running only newly added tests.
 
 *   **Writing Unit Tests & Using Test Fixtures**:
-    *   **Prefer `workspace manage` for Experiment & Workspace Setup**: When configuring workspaces in CLI tests, command workflows, or application `test_cases/`, prefer using `workspace manage` subcommands (e.g., `workspace("manage", "experiments", ...)`, `workspace("manage", "software", ...)`, `workspace("manage", "modifiers", ...)`, `workspace("manage", "filter-groups", ...)`) or `setup.yaml` instead of manually writing raw YAML strings to `ramble.yaml`. Use `-V <variant>=<value>` (e.g., `-V package_manager=spack`) to set variant definitions.
-    *   **Workspace Creation Fixture**: When a test requires programmatic raw configuration fixtures, **ALWAYS** use the `make_workspace_from_config` fixture from `conftest.py`. Avoid manually creating workspace directories via `tmpdir` or writing YAML files manually.
-    *   **`make_workspace_from_config(config_str=None, name=None, activate=False)`**:
-        *   Accepts a raw YAML configuration string (`config_str`) defining the `ramble:` dictionary.
-        *   Automatically isolates workspace files under `mutable_mock_workspace_path` and mocks configuration scopes (`mutable_config`).
-        *   Returns `(ws, ws_name)` where `ws` is the `ramble.workspace.Workspace` object and `ws_name` is the string name of the workspace (auto-generated from test function name if `name` is omitted).
-        *   Pass `activate=True` if the test requires an activated workspace environment (`ramble.workspace.activate(ws)`).
-        *   *Example*:
-            ```python
-            def test_my_workspace_feature(make_workspace_from_config):
-                test_config = """
-            ramble:
-              variables:
-                mpi_command: 'mpirun -n {n_ranks}'
-              applications:
-                hostname:
-                  workloads:
-                    local:
-                      experiments:
-                        test_exp: {}
-            """
-                ws, ws_name = make_workspace_from_config(test_config, activate=True)
-                # Test logic using ws or ws_name
-            ```
-    *   **Other Fixtures**: Look up available fixtures in `conftest.py` for other testing needs (such as configuration overrides, mock executables, or mock repositories).
+    *   **Prefer `make_workspace_from_config()` + `workspace manage`**: Always create isolated workspaces with `make_workspace_from_config` from `conftest.py` (never via `tmpdir` or writing `ramble.yaml` by hand). Call `make_workspace_from_config()` with **no `config_str`** to get the default `ramble.yaml`, then configure it via `workspace manage` CLI subcommands (`experiments`, `software`, `variables`, `modifiers`, `filter-groups`, `includes`, `success-criteria`) or `setup.yaml` in `test_cases/`. Use `-V <variant>=<value>` (e.g., `-V package_manager=spack`) for variants. Do **not** copy raw YAML from legacy tests when `workspace manage` can express the setup:
+        ```python
+        from ramble.main import RambleCommand
+
+        def test_my_workspace_feature(make_workspace_from_config, mock_applications):
+            workspace = RambleCommand("workspace")
+            ws, ws_name = make_workspace_from_config()
+            args = ["-w", ws_name]
+            workspace("manage", "experiments", "zlib", "-V", "package_manager=spack", "--wf", "ensure_installed", "-e", "test_exp", global_args=args)
+            workspace("manage", "software", "--pkg", "zlib", "--spec", "zlib@1.3", global_args=args)
+        ```
+    *   **`make_workspace_from_config(config_str=None, name=None, activate=False)`**: Isolates files under `mutable_mock_workspace_path`, mocks config scopes (`mutable_config`), and returns `(ws, ws_name)` (auto-named if `name` is omitted; pass `activate=True` to activate). **Only pass `config_str`** as a fallback for configs `workspace manage` cannot produce (e.g., malformed/deprecated YAML, schema edge cases, or complex templates/chaining).
+    *   **Other Fixtures**: See `conftest.py` for configuration overrides, mock executables, and mock repositories.
 
 *   **Getting Help:**
     *   For help with the `ramble unit-test` command itself: `ramble unit-test --help`
