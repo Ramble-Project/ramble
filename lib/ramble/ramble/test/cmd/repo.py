@@ -378,25 +378,25 @@ def test_repo_list_summary_only_on_tty(mutable_config, tmpdir, monkeypatch, type
 
 
 @pytest.mark.parametrize(
-    "type_args,expected_flag",
+    "type_args,expected_flags",
     [
-        ([], ""),
-        (["-t", "applications"], " -t applications"),
-        (["-t", "app"], " -t applications"),
-        (["-t", "modifiers"], " -t modifiers"),
+        ([], []),
+        (["-t", "applications"], ["-t", "applications"]),
+        (["-t", "app"], ["-t", "applications"]),
+        (["-t", "modifiers"], ["-t", "modifiers"]),
     ],
 )
 def test_repo_create_prints_valid_register_command(
-    mutable_config, tmpdir, type_args, expected_flag
+    mutable_config, tmpdir, type_args, expected_flags
 ):
     repo_path = str(tmpdir.join("my_repo"))
     canon_path = ramble.util.path.canonicalize_path(repo_path)
 
     output = repo("create", repo_path, "my_ns", *type_args, output=str)
-    expected_cmd = f"ramble repo add{expected_flag} {canon_path}"
+    cmd_args = ["add", *expected_flags, canon_path]
+    expected_cmd = " ".join(["ramble", "repo", *cmd_args])
     assert expected_cmd in output
 
-    cmd_args = expected_cmd.split()[2:]
     repo(*cmd_args)
     list_output = repo("list", output=str)
     assert "my_ns" in list_output
