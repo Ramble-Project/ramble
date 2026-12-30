@@ -1657,20 +1657,15 @@ cd "{experiment_run_dir}"
                     if info.inject_if_missing and not include_injected:
                         continue
 
-                    if (
-                        not quiet
-                        and comp in packages_dict
-                        and info.conflict_dict(packages_dict[comp])
-                    ):
+                    if comp not in packages_dict or (force and comp not in newly_created_packages):
+                        newly_created_packages.add(comp)
+                        packages_dict[comp] = ryaml.ryaml_dict()
+                    elif not quiet and info.conflict_dict(packages_dict[comp]):
                         logger.debug(f"  Spec 1: {str(info)}")
                         logger.debug(f"  Spec 2: {str(packages_dict[comp])}")
                         raise RambleConflictingDefinitionError(
                             f"Compiler {comp} would be defined " "in multiple conflicting ways"
                         )
-
-                    if comp not in packages_dict or (force and comp not in newly_created_packages):
-                        newly_created_packages.add(comp)
-                        packages_dict[comp] = ryaml.ryaml_dict()
 
                     compiler_packages[comp] = False
                     packages_dict[comp].update(info.to_dict(apply_prefix=force_prefix))
@@ -1738,21 +1733,17 @@ cd "{experiment_run_dir}"
                 if info.inject_if_missing and not include_injected:
                     continue
 
-                if (
-                    not quiet
-                    and spec_name in packages_dict
-                    and info.conflict_dict(packages_dict[spec_name])
+                if spec_name not in packages_dict or (
+                    force and spec_name not in newly_created_packages
                 ):
+                    newly_created_packages.add(spec_name)
+                    packages_dict[spec_name] = ryaml.ryaml_dict()
+                elif not quiet and info.conflict_dict(packages_dict[spec_name]):
                     logger.debug(f"  Spec 1: {str(info)}")
                     logger.debug(f"  Spec 2: {str(packages_dict[spec_name])}")
                     raise RambleConflictingDefinitionError(
                         f"Package {spec_name} would be defined in multiple " "conflicting ways"
                     )
-
-                if spec_name not in packages_dict or (
-                    force and spec_name not in newly_created_packages
-                ):
-                    packages_dict[spec_name] = ryaml.ryaml_dict()
 
                 packages_dict[spec_name].update(info.to_dict(apply_prefix=force_prefix))
 

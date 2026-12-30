@@ -1272,6 +1272,204 @@ ramble:
     assert not search_files_for_string([config_path], "zlib-test")
 
 
+def test_force_concretize_overwrites_conflicting_package(make_workspace_from_config):
+    ws, ws_name = make_workspace_from_config()
+    global_args = ["-w", ws_name]
+
+    workspace(
+        "manage",
+        "experiments",
+        "zlib",
+        "-V",
+        "package_manager=spack",
+        "--wf",
+        "ensure_installed",
+        "-e",
+        "test_experiment",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "software",
+        "--pkg",
+        "stale_compiler",
+        "--spec",
+        "gcc@9.0.0",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "software",
+        "--pkg",
+        "zlib",
+        "--spec",
+        "zlib@1.3",
+        "--compiler",
+        "stale_compiler",
+        "--env",
+        "zlib",
+        "--environment-packages",
+        "zlib",
+        global_args=global_args,
+    )
+
+    with pytest.raises(
+        ramble.workspace.RambleConflictingDefinitionError,
+        match="Package zlib would be defined in multiple conflicting ways",
+    ):
+        workspace("concretize", global_args=global_args)
+
+    workspace("concretize", "-f", global_args=global_args)
+
+    with open(ws.config_file_path, encoding="utf-8") as f:
+        ws_dict = ryaml.load(f)
+    zlib_pkg = ws_dict["ramble"]["software"]["packages"]["zlib"]
+    assert zlib_pkg["pkg_spec"] == "zlib"
+    assert "compiler" not in zlib_pkg
+
+
+def test_force_concretize_overwrites_conflicting_compiler(make_workspace_from_config):
+    ws, ws_name = make_workspace_from_config()
+    global_args = ["-w", ws_name]
+
+    workspace(
+        "manage",
+        "experiments",
+        "unused-compiler-test",
+        "-V",
+        "package_manager=spack",
+        "--wf",
+        "test_wl",
+        "-e",
+        "test_experiment",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "software",
+        "--pkg",
+        "my_unused_compiler",
+        "--spec",
+        "gcc@9.0.0",
+        "--compiler-spec",
+        "gcc@9.0.0",
+        global_args=global_args,
+    )
+
+    with pytest.raises(
+        ramble.workspace.RambleConflictingDefinitionError,
+        match="Compiler my_unused_compiler would be defined in multiple conflicting ways",
+    ):
+        workspace("concretize", global_args=global_args)
+
+    workspace("concretize", "-f", global_args=global_args)
+
+    with open(ws.config_file_path, encoding="utf-8") as f:
+        ws_dict = ryaml.load(f)
+    comp_pkg = ws_dict["ramble"]["software"]["packages"]["my_unused_compiler"]
+    assert comp_pkg["pkg_spec"] == "gcc@11.1.0"
+    assert "compiler_spec" not in comp_pkg
+
+
+def test_force_concretize_detects_intra_workspace_package_conflict(make_workspace_from_config):
+    _, pkg_ws_name = make_workspace_from_config()
+    global_args = ["-w", pkg_ws_name]
+
+    workspace(
+        "manage",
+        "experiments",
+        "zlib",
+        "-V",
+        "package_manager=spack",
+        "--wf",
+        "ensure_installed",
+        "-e",
+        "test_experiment",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "experiments",
+        "conflict-test",
+        "-V",
+        "package_manager=spack",
+        "--wf",
+        "test_wl",
+        "-e",
+        "test_experiment",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "software",
+        "--pkg",
+        "zlib",
+        "--spec",
+        "zlib@1.3",
+        global_args=global_args,
+    )
+
+    with pytest.raises(
+        ramble.workspace.RambleConflictingDefinitionError,
+        match="Package zlib would be defined in multiple conflicting ways",
+    ):
+        workspace("concretize", "-f", global_args=global_args)
+
+    # Passing --quiet alongside -f suppresses the intra-workspace conflict
+    workspace("concretize", "-f", "-q", global_args=global_args)
+
+
+def test_force_concretize_detects_intra_workspace_compiler_conflict(
+    make_workspace_from_config, monkeypatch
+):
+    from ramble.util.spec_utils import SoftwareSpec
+
+    _, comp_ws_name = make_workspace_from_config()
+    global_args = ["-w", comp_ws_name]
+
+    workspace(
+        "manage",
+        "experiments",
+        "unused-compiler-test",
+        "-V",
+        "package_manager=spack",
+        "--wf",
+        "test_wl",
+        "-e",
+        "test_experiment",
+        global_args=global_args,
+    )
+    workspace(
+        "manage",
+        "software",
+        "--pkg",
+        "my_unused_compiler",
+        "--spec",
+        "gcc@9.0.0",
+        global_args=global_args,
+    )
+
+    pm_cls = ramble.repository.get_obj_class(
+        "spack", object_type=ramble.repository.ObjectTypes.package_managers
+    )
+    monkeypatch.setattr(
+        pm_cls,
+        "get_experiment_compilers",
+        lambda self, app_inst=None, prefixed=False: {
+            "my_unused_compiler": [
+                SoftwareSpec("my_unused_compiler", pkg_spec="gcc@11.1.0"),
+                SoftwareSpec("my_unused_compiler", pkg_spec="gcc@12.2.0"),
+            ]
+        },
+    )
+
+    with pytest.raises(
+        ramble.workspace.RambleConflictingDefinitionError,
+        match="Compiler my_unused_compiler would be defined in multiple conflicting ways",
+    ):
+        workspace("concretize", "-f", global_args=global_args)
+
+
 def test_setup_command():
     ws_name = "test"
     workspace("create", ws_name)
