@@ -14,6 +14,7 @@ import pytest
 import ramble.cmd.repo
 import ramble.config
 import ramble.repository
+import ramble.util.path
 import ramble.util.ramble_yaml as ryaml
 from ramble.cmd.repo import format_types
 from ramble.error import RambleCommandError
@@ -375,3 +376,28 @@ def test_repo_list_summary_only_on_tty(mutable_config, tmpdir, monkeypatch, type
     on_tty = repo("list", *type_args, f"--format={fmt}", output=str)
     assert "repositor" in on_tty
     assert "tty_ns" in on_tty
+
+
+@pytest.mark.parametrize(
+    "type_args,expected_flags",
+    [
+        ([], []),
+        (["-t", "applications"], ["-t", "applications"]),
+        (["-t", "app"], ["-t", "applications"]),
+        (["-t", "modifiers"], ["-t", "modifiers"]),
+    ],
+)
+def test_repo_create_prints_valid_register_command(
+    mutable_config, tmpdir, type_args, expected_flags
+):
+    repo_path = str(tmpdir.join("my_repo"))
+    canon_path = ramble.util.path.canonicalize_path(repo_path)
+
+    output = repo("create", repo_path, "my_ns", *type_args, output=str)
+    cmd_args = ["add", *expected_flags, canon_path]
+    expected_cmd = " ".join(["ramble", "repo", *cmd_args])
+    assert expected_cmd in output
+
+    repo(*cmd_args)
+    list_output = repo("list", output=str)
+    assert "my_ns" in list_output
