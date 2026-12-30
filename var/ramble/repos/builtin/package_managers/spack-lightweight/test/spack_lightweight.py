@@ -7,15 +7,12 @@
 import glob
 import os
 import sys
-from unittest.mock import patch
 
 import pytest
 
 import ramble.config
 import ramble.workspace
 from ramble.main import RambleCommand
-from ramble.pkg_man.builtin import spack_lightweight
-from ramble.test.mock_spack_runner import MockSpackRunner
 
 pytestmark = pytest.mark.usefixtures(
     "mutable_config",
@@ -128,6 +125,7 @@ def test_spack_auxiliary_files(request):
         assert "x86_64" in data
 
 
+@pytest.mark.usefixtures("mock_spack_runner")
 def test_spack_push_to_cache(workspace_name, mock_applications):
     ws = ramble.workspace.create(workspace_name)
     global_args = ["-w", workspace_name]
@@ -190,23 +188,20 @@ def test_spack_push_to_cache(workspace_name, mock_applications):
         global_args=global_args,
     )
 
-    with patch.object(
-        spack_lightweight, "SpackRunner", return_value=MockSpackRunner()
-    ):
-        workspace(
-            "setup",
-            "--phases",
-            "software_create_env",
-            "software_configure",
-            global_args=global_args,
-        )
+    workspace(
+        "setup",
+        "--phases",
+        "software_create_env",
+        "software_configure",
+        global_args=global_args,
+    )
 
-        cache_path = os.path.join(ws.root, "test_cache")
+    cache_path = os.path.join(ws.root, "test_cache")
 
-        workspace(
-            "push-to-cache",
-            "-d",
-            cache_path,
-            "--dry-run",
-            global_args=global_args,
-        )
+    workspace(
+        "push-to-cache",
+        "-d",
+        cache_path,
+        "--dry-run",
+        global_args=global_args,
+    )

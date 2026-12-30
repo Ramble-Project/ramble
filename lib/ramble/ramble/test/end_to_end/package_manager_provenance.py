@@ -8,14 +8,11 @@
 
 import glob
 import os
-from unittest.mock import patch
 
 import pytest
 
 import ramble.workspace
 from ramble.main import RambleCommand
-from ramble.pkg_man.builtin import spack_lightweight
-from ramble.test.mock_spack_runner import MockSpackRunner
 
 pytestmark = pytest.mark.usefixtures("mutable_config", "mutable_mock_workspace_path")
 
@@ -23,6 +20,7 @@ workspace = RambleCommand("workspace")
 
 
 @pytest.mark.maybeslow
+@pytest.mark.usefixtures("mock_spack_runner")
 def test_spack_package_manager_provenance_zlib(mock_applications, workspace_name):
     ws = ramble.workspace.create(workspace_name)
 
@@ -55,67 +53,66 @@ def test_spack_package_manager_provenance_zlib(mock_applications, workspace_name
     with open(os.path.join(aux_dir, "config.yaml"), "w", encoding="utf-8") as f:
         f.write(spack_config)
 
-    with patch.object(spack_lightweight, "SpackRunner", return_value=MockSpackRunner()):
-        workspace("concretize", global_args=global_args)
+    workspace("concretize", global_args=global_args)
 
-        workspace("setup", global_args=global_args)
+    workspace("setup", global_args=global_args)
 
-        spack_yaml = os.path.join(
-            glob.glob(os.path.join(ws.software_dir, f"{pm}*"))[0],
-            "zlib",
-            "spack.yaml",
-        )
-        spack_lock = os.path.join(
-            glob.glob(os.path.join(ws.software_dir, f"{pm}*"))[0],
-            "zlib",
-            "spack.lock",
-        )
+    spack_yaml = os.path.join(
+        glob.glob(os.path.join(ws.software_dir, f"{pm}*"))[0],
+        "zlib",
+        "spack.yaml",
+    )
+    spack_lock = os.path.join(
+        glob.glob(os.path.join(ws.software_dir, f"{pm}*"))[0],
+        "zlib",
+        "spack.lock",
+    )
 
-        assert os.path.isfile(spack_yaml)
+    assert os.path.isfile(spack_yaml)
 
-        with open(spack_yaml, encoding="utf-8") as f:
-            data = f.read()
-            assert "- zlib" in data
+    with open(spack_yaml, encoding="utf-8") as f:
+        data = f.read()
+        assert "- zlib" in data
 
-        assert os.path.isfile(spack_lock)
+    assert os.path.isfile(spack_lock)
 
-        with open(spack_lock, encoding="utf-8") as f:
-            data = f.read()
-            assert '"spec":"zlib"' in data
+    with open(spack_lock, encoding="utf-8") as f:
+        data = f.read()
+        assert '"spec":"zlib"' in data
 
-        out_log = os.path.join(
-            ws.experiment_dir, "zlib", "ensure_installed", "generated", "generated.out"
-        )
+    out_log = os.path.join(
+        ws.experiment_dir, "zlib", "ensure_installed", "generated", "generated.out"
+    )
 
-        with open(out_log, "w+", encoding="utf-8") as f:
-            f.write("libz.so.2\n")
+    with open(out_log, "w+", encoding="utf-8") as f:
+        f.write("libz.so.2\n")
 
-        workspace("analyze", global_args=global_args)
+    workspace("analyze", global_args=global_args)
 
-        results_file = os.path.join(ws.results_dir, "results.latest.txt")
-        assert os.path.isfile(results_file)
+    results_file = os.path.join(ws.results_dir, "results.latest.txt")
+    assert os.path.isfile(results_file)
 
-        with open(results_file, encoding="utf-8") as f:
-            data = f.read()
-            assert "Software definitions" in data
-            assert "spack packages:" in data
-            assert "zlib @" in data
+    with open(results_file, encoding="utf-8") as f:
+        data = f.read()
+        assert "Software definitions" in data
+        assert "spack packages:" in data
+        assert "zlib @" in data
 
-        workspace("analyze", "-f", "json", global_args=global_args)
+    workspace("analyze", "-f", "json", global_args=global_args)
 
-        results_file = os.path.join(ws.results_dir, "results.latest.json")
-        assert os.path.isfile(results_file)
+    results_file = os.path.join(ws.results_dir, "results.latest.json")
+    assert os.path.isfile(results_file)
 
-        with open(results_file, encoding="utf-8") as f:
-            import json
+    with open(results_file, encoding="utf-8") as f:
+        import json
 
-            data = json.load(f)
-            for d in data["experiments"]:
-                pkg_list = d["SOFTWARE"]["spack"]
-                names = [pkg["name"] for pkg in pkg_list]
-                assert "SOFTWARE" in d
-                assert "spack" in d["SOFTWARE"]
-                assert "zlib" in names
+        data = json.load(f)
+        for d in data["experiments"]:
+            pkg_list = d["SOFTWARE"]["spack"]
+            names = [pkg["name"] for pkg in pkg_list]
+            assert "SOFTWARE" in d
+            assert "spack" in d["SOFTWARE"]
+            assert "zlib" in names
 
 
 def test_usermanged_package_manager_provenance_zlib(mock_applications, workspace_name):

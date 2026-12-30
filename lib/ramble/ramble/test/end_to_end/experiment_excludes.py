@@ -8,27 +8,23 @@
 
 import glob
 import os
-from unittest.mock import patch
 
 import pytest
 
 import ramble.workspace
 from ramble.main import RambleCommand
-from ramble.pkg_man.builtin import spack_lightweight
 from ramble.test.dry_run_helpers import search_files_for_string
-from ramble.test.mock_spack_runner import MockSpackRunner
 
 # everything here uses the mock_workspace_path
-pytestmark = pytest.mark.usefixtures("mutable_config", "mutable_mock_workspace_path")
+pytestmark = pytest.mark.usefixtures(
+    "mutable_config", "mutable_mock_workspace_path", "mock_spack_runner"
+)
 
 workspace = RambleCommand("workspace")
 
 
 @pytest.mark.long
-@patch.object(spack_lightweight, "SpackRunner", side_effect=MockSpackRunner)
-def test_wrf_exclusions(
-    mock_spack_runner, mutable_config, mutable_mock_workspace_path, workspace_name
-):
+def test_wrf_exclusions(mutable_config, mutable_mock_workspace_path, workspace_name):
     test_config = """
 ramble:
   variants:

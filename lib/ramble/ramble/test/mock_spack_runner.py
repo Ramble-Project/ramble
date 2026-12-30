@@ -7,8 +7,11 @@
 # except according to those terms.
 
 import os
+import re
 import shutil
 import tempfile
+
+import ramble.util.ramble_yaml as ryaml
 
 
 class MockPackageInfo:
@@ -23,6 +26,8 @@ class MockPackageInfo:
 
 
 class MockSpackRunner:
+    _package_name_regex = re.compile(r"[\s-]*(?P<package_name>[\w][\w-]*).*")
+
     def __init__(self, **kwargs):
         self.env = kwargs.get("env", None)
         self.env_path = None
@@ -96,7 +101,7 @@ class MockSpackRunner:
     def add_config(self, config):
         self.configs.append(config)
 
-    def add_config_file(self, config_file):
+    def add_config_file(self, config_file, stage_path=None):
         pass
 
     def inventory_hash(self):
@@ -110,10 +115,9 @@ class MockSpackRunner:
         tmp_path = tmp_dir.name
         self._stage_dirs[tmp_path] = tmp_dir
         spack_yaml = os.path.join(tmp_path, "spack.yaml")
+        env_data = {"spack": {"specs": sorted(self.env_contents)}}
         with open(spack_yaml, "w", encoding="utf-8") as f:
-            f.write("spack:\n  specs:\n")
-            for spec in sorted(self.env_contents):
-                f.write(f"  - {spec}\n")
+            ryaml.dump_config(env_data, default_flow_style=False, stream=f)
         return tmp_path
 
     def migrate_stage_env(self, stage_env_path: str, ws_env_path: str):
@@ -140,7 +144,7 @@ class MockSpackRunner:
     def add_include_file(self, path):
         pass
 
-    def copy_from_external_env(self, env):
+    def copy_from_external_env(self, env, stage_path=None):
         pass
 
     def add_spec(self, spec):
@@ -150,22 +154,26 @@ class MockSpackRunner:
     def generate_env_file(self):
         pass
 
-    def added_packages(self):
-        import re
+    def _extract_package_name(self, spec):
+        match = self._package_name_regex.match(spec)
+        if match:
+            return match.group("package_name")
+        return None
 
-        package_name_regex = re.compile(r"[\s-]*(?P<package_name>[\w][\w-]+).*")
+    def added_packages(self):
         pkg_names = []
         for pkg in self.env_contents:
-            match = package_name_regex.match(pkg)
-            if match:
-                pkg_names.append(match.group("package_name"))
+            pkg_name = self._extract_package_name(pkg)
+            if pkg_name:
+                pkg_names.append(pkg_name)
         return pkg_names
 
     def install(self):
         pass
 
     def get_package_path(self, spec):
-        return "zlib", "/path/to/zlib"
+        pkg_name = self._extract_package_name(spec) or "zlib"
+        return pkg_name, f"/path/to/{pkg_name}"
 
     def push_to_spack_cache(self, spack_cache_path, compiler_specs):
         pass
